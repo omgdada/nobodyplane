@@ -1,0 +1,42 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- Firmware build outputs ----
+firmware/*/build/
+*.o
+*.d
+*.su
+*.lst
+*.elf
+*.axf
+*.map
+*.bin
+*.hex
+
+# keep the released prebuilt images (P2 IMU-soft build)
+!firmware/drone/prebuilt/*.bin
+!firmware/drone/prebuilt/*.hex
+
+# ---- Tool state / temp ----
+data/.fc_state
+*.log
+*.csv
+!docs/**/*.csv
+
+# ---- Heavy reference material kept local only ----
+# example2: Altium + SolidWorks source of the original design (~138 MB)
+/example2/
+# third-party reference packages and demo video (~70 MB)
+/data/RoboFly*/
+/data/四轴飞机/
+/data/media/
+
+# ---- OS / editor junk ----
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp

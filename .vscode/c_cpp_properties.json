@@ -1,0 +1,46 @@
+{
+    "configurations": [
+        {
+            "name": "Drone (STM32F411)",
+            "includePath": [
+                "${workspaceFolder}/firmware/drone/Core",
+                "${workspaceFolder}/firmware/drone/vendor/cmsis/core",
+                "${workspaceFolder}/firmware/drone/vendor/cmsis/device"
+            ],
+            "defines": [
+                "STM32F411xE"
+            ],
+            "compilerPath": "C:/ST/STM32CubeIDE_1.15.1/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.12.3.rel1.win32_1.0.100.202403111256/tools/bin/arm-none-eabi-gcc.exe",
+            "cStandard": "gnu11",
+            "cppStandard": "gnu++14",
+            "intelliSenseMode": "gcc-arm",
+            "compilerArgs": [
+                "-mcpu=cortex-m4",
+                "-mthumb",
+                "-mfpu=fpv4-sp-d16",
+                "-mfloat-abi=hard"
+            ]
+        },
+        {
+            "name": "Controller (STM32F103)",
+            "includePath": [
+                "${workspaceFolder}/firmware/controller/Core",
+                "${workspaceFolder}/firmware/controller/App",
+                "${workspaceFolder}/firmware/controller/vendor/cmsis/core",
+                "${workspaceFolder}/firmware/controller/vendor/cmsis/device"
+            ],
+            "defines": [
+                "STM32F103xB"
+            ],
+            "compilerPath": "C:/ST/STM32CubeIDE_1.15.1/STM32CubeIDE/plugins/com.st.stm32cube.ide.mcu.externaltools.gnu-tools-for-stm32.12.3.rel1.win32_1.0.100.202403111256/tools/bin/arm-none-eabi-gcc.exe",
+            "cStandard": "gnu11",
+            "cppStandard": "gnu++14",
+            "intelliSenseMode": "gcc-arm",
+            "compilerArgs": [
+                "-mcpu=cortex-m3",
+                "-mthumb"
+            ]
+        }
+    ],
+    "version": 4
+}

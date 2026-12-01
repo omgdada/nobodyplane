@@ -1,0 +1,69 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: drone",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}\\firmware\\drone\\build.ps1"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"],
+      "options": { "cwd": "${workspaceFolder}/firmware/drone" }
+    },
+    {
+      "label": "build: controller",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}\\firmware\\controller\\build.ps1"
+      ],
+      "group": "build",
+      "problemMatcher": ["$gcc"],
+      "options": { "cwd": "${workspaceFolder}/firmware/controller" }
+    },
+    {
+      "label": "flash: drone",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}\\firmware\\drone\\flash.ps1"
+      ],
+      "dependsOn": ["build: drone"],
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}/firmware/drone" }
+    },
+    {
+      "label": "flash: controller",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}\\firmware\\controller\\flash.ps1"
+      ],
+      "dependsOn": ["build: controller"],
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}/firmware/controller" }
+    },
+    {
+      "label": "clean: drone",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "${workspaceFolder}\\firmware\\drone\\build.ps1", "clean"
+      ],
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}/firmware/drone" }
+    }
+  ]
+}
