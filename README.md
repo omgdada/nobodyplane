@@ -1,5 +1,9 @@
 # nobodyplane
 
+<p align="center">
+  <img src="data/media/drone-hero.jpg" width="430" alt="整机实物：绿色四轴底板 + 透明保护罩 + 2 红 2 黑桨 + USB 调参线">
+</p>
+
 自制小型四轴无人机（手柄 + 机体两部分），基于已有硬件：
 
 - **手柄板**：STM32F103C8T6 + nRF24L01(+PA) + 双摇杆 + OLED
