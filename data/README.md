@@ -18,6 +18,7 @@ data/
 │   └── stm32f103-lqfp48-pinout.jpg  F103 LQFP48 引脚图（手柄 MCU 对照）
 ├── media/                照片与视频
 │   ├── drone-photo.jpg        整机实物照（绿板 + 保护罩 + 电池）
+│   ├── drone-hero.jpg         上面这张的方形裁切（760×760），README 顶部用
 │   └── push-power-cla.mp4     推力/电流相关录像
 └── briefing/             汇报材料（原 `汇报/`）
     ├── make_ppt.py            用 python-pptx 生成 8 页技术汇报
