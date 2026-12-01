@@ -134,3 +134,15 @@ VS Code 已经配好（插件 + 任务 + F5 调试），见 [`firmware/README.md
 - Windows 10 / PowerShell
 - Python 3.8.15（`C:\Users\leben.li\miniconda3`）
 - 串口库未装，需要时执行：`python -m pip install pyserial`
+
+## 仓库说明
+
+仓库只提交源码与文档（约 6 MB）。下列大体积参考材料保留在本地、未纳入版本库，规则见 [`.gitignore`](.gitignore)：
+
+| 本地路径 | 内容 | 大小 |
+|---|---|---|
+| `example2/` | 原设计的 Altium 工程 + SolidWorks 模型 | ~138 MB |
+| `data/RoboFly开源…/`、`data/四轴飞机/` | 第三方参考资料包 | ~65 MB |
+| `data/media/*.mp4` | 推力/电流测试录像 | ~7 MB |
+
+因此 [`docs/plan/reference-analysis.md`](docs/plan/reference-analysis.md) 里对这些材料的引用在线上点不开，分析结论本身仍可阅读。`firmware/*/build/` 为编译产物，同样不入库。

@@ -33,7 +33,7 @@ data/.fc_state
 # third-party reference packages and demo video (~70 MB)
 /data/RoboFly*/
 /data/四轴飞机/
-/data/media/
+/data/media/*.mp4
 
 # ---- OS / editor junk ----
 Thumbs.db
