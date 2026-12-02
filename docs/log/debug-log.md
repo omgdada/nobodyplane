@@ -1961,6 +1961,10 @@ sim=0  flipen=1  stab=1  kp=2  ki=0  kd=0  idle=160  trimr=0  trimp=5.1
 所以状态帧永远收不到（`g_drone_state_ok=0`，DS1 停在 0.5 Hz 兜底）。
 补上 `TASKS_STARTRX` 后，`g_drone_state_ok` 以 **5 Hz** 增长，DS1 按状态显示。
 
+**踩坑 2（PA6 常亮）**：D1（PA6/PA7）是**高电平亮**，D2（PC13/PC14）是**低电平亮**；
+`led.c active_low()` 原来把“所有非蓝灯”都按低电平处理，导致空闲时把 PA6 拉高、D1 红灯常亮。
+改成只对 D2 取反后，PA6 空闲为 0，D1 红只在事件时闪。
+
 ---
 
 ## 附：已验证可用的关键参数
