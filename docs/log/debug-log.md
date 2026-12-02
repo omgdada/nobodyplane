@@ -1791,6 +1791,63 @@ volatile uint32_t g_imu_mount = 1;  /* 1 = 绕 X 翻转（芯片朝下，X 仍�
 
 ---
 
+## 52. 机体固件 FreeRTOS 化：控制环 845 Hz → 1 kHz（2026-12-02）
+
+**目标**：只改机体 F411；手柄和 nRF51 保持裸机。
+
+**内核**：本机 STM32Cube F1 包里的 FreeRTOS（内核 + `portable/GCC/ARM_CM4F` + `heap_4`），
+vendor 到 `firmware/drone/vendor/freertos/`，不依赖网络。
+
+### 任务
+
+| 任务 | 优先级 | 周期 | 工作 |
+|---|---|---|---|
+| `ctl` | 7 | 1 kHz（TIM3 通知） | `fc_step` / `motor_tick` / 定时停桨 |
+| `rc` | 6 | 1 kHz | USART1 RC + CLI + `rc_rx_tick` |
+| `imu` | 5 | 100 Hz | `imu_update(0.01)`（软件 I2C） |
+| `batt` | 4 | 1 kHz 轮询 | `batt_tick` |
+| `tlm` | 3 | 20 Hz | `gcs_tick` / `tlm_tick` / 5 s 状态 |
+| `led` | 2 | 10 Hz | 状态灯 / 自检 |
+| `mon` | 1 | 1 Hz | 6 个心跳 + `wdg_kick` |
+
+### 关键改动
+
+- `clock.c`：删掉应用自己的 `SysTick_Handler`；`millis()` 改成 `xTaskGetTickCount()`；
+  初始化阶段的 `delay_ms()` 改用 **DWT 周期计数器**（调度器启动前 SysTick 还没跑）。
+- `main.c`：主循环拆成任务；TIM3 1 kHz 中断里 `vTaskNotifyGiveFromISR` 唤醒控制任务。
+- **F411 没有 TIM6/TIM7**（`stm32f411xe.h` 未定义），所以用空闲的 **TIM3**。
+- 看门狗：`mon` 任务只有 6 个心跳都变化才 `wdg_kick()`；任一任务卡死 → 复位。
+
+### 踩的坑
+
+| 现象 | 原因 | 修法 |
+|---|---|---|
+| 控制环只有 **845 Hz** | `imu_update()` 放在控制任务里，软件 I2C 每次约 1.5 ms，吃掉 1 kHz 通知 | IMU 拆成独立 100 Hz 任务（优先级 5） |
+| 编译报 `TIM6` 未定义 | F411 没有基本定时器 TIM6 | 改用 TIM3 |
+| `delay_ms()` 卡死 | 原来依赖 `s_tick`，SysTick 已归 FreeRTOS | 改 DWT 周期计数器 |
+
+### 实测
+
+| 计数器 | 增量 / 秒 |
+|---|---|
+| `g_fc_loops` | **1021** |
+| `g_hb_ctl` | **1023** |
+| `g_hb_rc` | **1023** |
+| `g_hb_imu` | **102** |
+| `g_hb_batt` | **716**（够排空 USART2，电池帧 5 Hz） |
+| `g_hb_tlm` | **52** |
+| `g_hb_led` | **103** |
+
+有线链路正常：`帧=450 超时=0`；IMU 正常：`roll=0 pitch=-5`。
+
+### 注意
+
+- 当前电池 **2.62 V**，上次复位原因仍是 **BOR**。电机测试前必须充电。
+- 控制周期从 ~954 Hz 变成精确 1 kHz，PID 增益可能要微调。
+- 完整说明见 `docs/software/freertos.md`。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

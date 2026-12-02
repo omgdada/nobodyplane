@@ -4,11 +4,12 @@
 
 - Docs plus the step-0 Python prototype: `README.md`, `docs/*.md`, `tools/proto.py`, `sim/flight.py`, `sim/simulator.py`, `tests/test_flight.py`.
 - **Drone firmware now has a flight-controller core**: `firmware/drone/App/fc.c` / `fc.h` (1kHz loop, PID, mixer, angle loop, arming checks, IWDG, motor deadband) plus `App/rc_rx.c` (RC frame parser + failsafe). All verified with a built-in simulated IMU — see `docs/software/fc-framework.md` for the measured P/I/D data.
+- **Drone firmware now runs FreeRTOS** (2026-12-02): 7 tasks — `ctl` 1 kHz (TIM3 notification), `rc` 1 kHz, `imu` 100 Hz, `batt` 1 kHz poll, `tlm` 20 Hz, `led` 10 Hz, `mon` 1 Hz heartbeat/IWDG. `millis()` = `xTaskGetTickCount()`; `delay_ms()` uses DWT before the scheduler. Guide: `docs/software/freertos.md`; measured rates in `debug-log.md` #52.
 - `tools/fc.py` drives the drone FC over SWD by symbol name (auto-looks-up addresses from `drone.elf`). Use it instead of hand-typing `pyocd read32`.
 - `docs/links/wired-link.md` documents the wired handset→drone UART link (16-byte RC frames, pinout, troubleshooting).
 - **Battery voltage is measured on the nRF51, not the STM32**: `firmware/nrf51/Core/batt.c` drives P0.05/AIN6 low (the divider's `VBAT_SINK` end is not grounded on the PCB) and samples P0.04/AIN5, then sends UART type `0x03` frames at 5 Hz. The drone parses/filters them in `App/batt.c` (`batt` command, LED alarm). Critical low voltage blocks arming (`fc_arm` returns -2); optional `batt prot 1` does a staged throttle-cap descent (3 s wait, 12 s ramp, 8 s hold, then disarm). The drone also sends 10 Hz TLM on USART1 TX (`App/tlm.c`); the handset receives it on **J1 pin5** and shows four pages (FLIGHT/BATTERY/TELEMETRY/DEBUG), switched by **KEY_R long-press 800ms** (short press does nothing; L+R 3 s still arms). Guide: `docs/software/battery.md`.
 - **Hardware facts that differ from the schematics** (measured, see `docs/hardware/pdf-notes.md` §5 and `docs/log/debug-log.md`): drone HSE crystal is **16 MHz** (schematic says 8 MHz) → real SYSCLK is **96 MHz**, `s_hz` must be 96e6; drone R22 was fitted **100 Ω** instead of 10 kΩ (gate divider killed M2).
-- `docs/log/debug-log.md` records 14 resolved issues (SWD wiring, vector table, LED polarity, clock/BRR, UART ORE, command parsing, R22, IMU, USB CDC). Check it before re-debugging similar symptoms.
+- `docs/log/debug-log.md` records 52 resolved issues (SWD wiring, vector table, LED polarity, clock/BRR, UART ORE, command parsing, R22, IMU, USB CDC, FreeRTOS port). Check it before re-debugging similar symptoms.
 - `data/Ctrl.pdf` (remote-controller schematic) and `data/Flying.pdf` (drone schematic) are the hardware source of truth. They are Altium exports; text can be extracted with `python -c "import fitz; ..."` (PyMuPDF is installed).
 - Hardware: STM32F103C8T6 remote (nRF24L01+PA) and STM32F411CE drone (nRF51822 bridge, MPU9250, BMP280, 4 brushed motors via low-side NMOS).
 - `../flyer-plane` is a separate, pre-existing Python Tetris project. Do not treat its files, conventions, or `AGENTS.md` as applying here.
@@ -35,14 +36,14 @@
 - ⚠️ **Do not flash the handset with `pyocd -t stm32f103rc`**: that alias assumes 2 KB flash pages (high-density), but the F103C8 has 1 KB pages, so it dies at `0x08002000` with "flash program page failure". Use `STM32_Programmer_CLI -c port=SWD sn=<serial> mode=normal -w <hex> -v -rst` — it auto-detects the real device and works.
 - `python tools\probe.py <serial> <target> <addr>[:bytes] ... --delay N` reads SWD addresses twice **within one connection** and prints the delta — use it for counters, because each new pyocd connection resets the target.
 - VS Code: `.vscode/` has tasks (Ctrl+Shift+B = build drone), launch (F5 = Cortex-Debug via ST-LINK_gdbserver), IntelliSense for both MCUs. Extensions installed: `ms-vscode.cpptools`, `marus25.cortex-debug`.
-- Sizes: controller 6.6 KB / drone 4.4 KB flash.
+- Sizes: controller 6.6 KB / drone ~34 KB flash (FreeRTOS + IMU_SOFT build; was 4.4 KB bare-metal).
 - Source of truth for pins is each `Core/board.h`, derived from the PDFs.
 - `.ps1` files must stay **ASCII only** (PowerShell 5.1 reads them as ANSI) and `.bat` files too (cmd.exe uses the GBK codepage).
 
 ## Verified environment
 
 - Windows 10, commands run in PowerShell.
-- `git` is not installed / not on `PATH`. Do not assume commits, branches, or worktrees are available.
+- `git` 2.56 is installed and the repo is initialized. `main` holds the pre-RTOS checkpoint; `freertos-port` has the FreeRTOS port.
 - `python` is Miniconda Python 3.8.15; keep new code compatible with 3.8 unless the project explicitly requires otherwise.
 
 ## 决策与交付执行准则（约1500字压缩版）

@@ -29,7 +29,12 @@ C_SOURCES = \
   App/batt.c \
   App/tlm.c \
   Core/pwm.c \
-  vendor/cmsis/device/system_stm32f4xx.c
+  vendor/cmsis/device/system_stm32f4xx.c \
+  vendor/freertos/tasks.c \
+  vendor/freertos/queue.c \
+  vendor/freertos/list.c \
+  vendor/freertos/portable/GCC/ARM_CM4F/port.c \
+  vendor/freertos/portable/MemMang/heap_4.c
 
 # IMU_SOFT=1 时用软件模拟 I2C（PB4/PB5，接外部 GY-9250 模块）
 # 默认 0 用硬件 I2C1（PB8/PB9，板载 MPU9250）
@@ -47,10 +52,12 @@ C_INCLUDES = \
   -ICore \
   -IApp \
   -Ivendor/cmsis/core \
-  -Ivendor/cmsis/device
+  -Ivendor/cmsis/device \
+  -Ivendor/freertos/include \
+  -Ivendor/freertos/portable/GCC/ARM_CM4F
 
 CLK_MHZ ?= 48
-C_DEFS = -DSTM32F411xE -DCLK_MHZ=$(CLK_MHZ)
+C_DEFS += -DSTM32F411xE -DCLK_MHZ=$(CLK_MHZ)
 ifdef WS
 C_DEFS += -DWS=$(WS)
 endif
