@@ -17,6 +17,7 @@
 #define UART_TYPE_RC    0x01
 #define UART_TYPE_TLM   0x02
 #define UART_TYPE_BATT  0x03
+#define UART_TYPE_STATE 0x10   /* STM32 -> nRF51: AA 55 01 10 <state> <crc> */
 #define UART_TYPE_LOG   0x7F
 
 void uart_init(void);
@@ -31,5 +32,11 @@ void uart_send_batt(int32_t mv, uint16_t raw, uint8_t pct, uint8_t flags);
 extern volatile uint32_t g_uart_frames;   /* 已入队的帧数 */
 extern volatile uint32_t g_uart_drop;     /* 缓冲满丢掉的帧数 */
 extern volatile uint32_t g_uart_sent;     /* 已发完的字节数 */
+
+/* Drone state received from the STM32 (for DS1).
+ * 0=disarmed, 1=armed, 4=failsafe. */
+extern volatile uint32_t g_drone_state;
+extern volatile uint32_t g_drone_state_ms;
+extern volatile uint32_t g_drone_state_ok;
 
 #endif /* NRF_UART_H */

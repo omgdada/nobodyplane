@@ -194,9 +194,21 @@ void led_status_tick(uint32_t now)
         led_red(0);
     }
 
-    /* D2（PC13/PC14）：备份域太暗，正式固件里关闭，只用于调试测亮度 */
-    led_set(LED_GR, 0);
-    led_set(LED_RR, 0);
+    /* D2 (PC13/PC14): drone state, even though the VBAT-domain LEDs are dim.
+     *   armed    = green solid
+     *   failsafe = red solid
+     *   disarmed = green 1 Hz
+     */
+    if (g_fc_state == 4) {
+        led_set(LED_GR, 0);
+        led_set(LED_RR, 1);
+    } else if (g_fc_state == 1) {
+        led_set(LED_GR, 1);
+        led_set(LED_RR, 0);
+    } else {
+        led_set(LED_GR, (int)((now / 500u) & 1u));
+        led_set(LED_RR, 0);
+    }
 }
 
 /* Public wrappers: main.c only needs these three entry points. */

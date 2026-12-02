@@ -24,6 +24,11 @@
 
 void batt_init(void);
 
+/* Send one 6-byte state frame to the nRF51 (for DS1):
+ *   AA 55 01 10 <state> <crc8>
+ * state: 0=disarmed, 1=armed, 4=failsafe. */
+void batt_send_state(uint8_t state);
+
 /* 主循环里反复调用：收串口字节、更新状态、执行可选保护 */
 void batt_tick(uint32_t now_ms);
 

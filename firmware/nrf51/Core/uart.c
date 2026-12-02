@@ -1,4 +1,5 @@
 #include "uart.h"
+#include "timebase.h"
 #include "nrf51.h"
 #include "nrf51_bitfields.h"
 
@@ -10,10 +11,18 @@ volatile uint32_t g_uart_frames = 0;
 volatile uint32_t g_uart_drop   = 0;
 volatile uint32_t g_uart_sent   = 0;
 
+/* State frame from the STM32 (for DS1): AA 55 01 10 <state> <crc8>. */
+volatile uint32_t g_drone_state    = 0;
+volatile uint32_t g_drone_state_ms = 0;
+volatile uint32_t g_drone_state_ok = 0;
+
 static uint8_t s_buf[UART_BUF_SIZE];
 static volatile uint8_t s_head = 0;
 static volatile uint8_t s_tail = 0;
 static int s_tx_active = 0;
+
+static uint8_t s_rx[4];
+static uint8_t s_rxn = 0;
 
 static uint8_t crc8(const uint8_t *d, int n)
 {
@@ -57,8 +66,37 @@ static void buf_put(uint8_t b)
     s_head = (uint8_t)((s_head + 1u) % UART_BUF_SIZE);
 }
 
+static void uart_rx_byte(uint8_t b)
+{
+    if (s_rxn == 0) {
+        if (b == 0xAA) {
+            s_rxn = 1;
+        }
+    } else if (s_rxn == 1) {
+        s_rxn = (b == 0x55) ? 2 : 0;
+    } else {
+        s_rx[s_rxn - 2] = b;
+        s_rxn++;
+        if (s_rxn >= 6) {
+            if (s_rx[0] == 1 && s_rx[1] == UART_TYPE_STATE
+                && crc8(s_rx, 3) == s_rx[3]) {
+                g_drone_state = s_rx[2];
+                g_drone_state_ms = time_ms();
+                g_drone_state_ok++;
+            }
+            s_rxn = 0;
+        }
+    }
+}
+
 void uart_poll(void)
 {
+    /* RX: state frame from the STM32 (for DS1). */
+    while (NRF_UART0->EVENTS_RXDRDY) {
+        NRF_UART0->EVENTS_RXDRDY = 0;
+        uart_rx_byte((uint8_t)NRF_UART0->RXD);
+    }
+
     if (!s_tx_active) {
         if (s_head == s_tail) {
             return;
