@@ -438,8 +438,8 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 | 引脚 | 复用 | 网络名 | 本工程用途 | 固件常量 |
 |---|---|---|---|---|
 | 1 | VBAT | VCCNRF | 备份域供电（接无线 LDO） | — |
-| 2 | PC13 | LED_G_R | D2 绿灯 | `LED_GR_PIN 13` |
-| 3 | PC14 | LED_R_R | D2 红灯 | `LED_RR_PIN 14` |
+| 2 | PC13 | LED_G_R | **D2 红灯**（网络名 G，实际红） | `LED_GR_PIN 13` |
+| 3 | PC14 | LED_R_R | **D2 蓝灯**（网络名 R，实际蓝） | `LED_RR_PIN 14` |
 | 4 | PC15 | E_CS0 | 扩展片选 | — |
 | 5/6 | PH0/PH1 | — | HSE 晶振（16 MHz）+ C15 104 | — |
 | **7** | **NRST** | **STM_NRST** | **复位（nRF51 P0.03 驱动 + 100 nF）** | — |
@@ -451,8 +451,8 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 | **13** | **PA3** | **NRF_TX** | **USART2_TX → nRF51** | `NRF_TX_PIN 2` ※ |
 | 14 | PA4 | MPU_INT | IMU 中断（当前未用） | `IMU_INT_PIN 4` |
 | **15** | **PA5** | **MOTOR4** | **TIM2_CH1，M4（左前）** | `M4_PIN 5` |
-| 16 | PA6 | LED_G_L | D1 绿灯（心跳） | `LED_GL_PIN 6` |
-| 17 | PA7 | LED_R_L | D1 红灯（事件） | `LED_RL_PIN 7` |
+| 16 | PA6 | LED_G_L | **D1 红灯**（事件；网络名 G，实际红） | `LED_GL_PIN 6` |
+| 17 | PA7 | LED_R_L | **D1 蓝灯**（心跳；网络名 R，实际蓝） | `LED_RL_PIN 7` |
 | 18/19 | PB0/PB1 | E_CS1/E_CS2 | 扩展片选 | — |
 | 20 | PB2/BOOT1 | — | 未用 | — |
 | **21** | **PB10** | **MOTOR3** | **TIM2_CH3，M3（左后）** | `M3_PIN 10` |

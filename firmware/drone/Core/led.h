@@ -2,11 +2,11 @@
 #define LED_H
 
 typedef enum {
-    LED_B = 0,    /* 蓝  PB12 */
-    LED_GL,       /* 左绿 PA6 */
-    LED_RL,       /* 左红 PA7 */
-    LED_GR,       /* 右绿 PC13 */
-    LED_RR,       /* 右红 PC14 */
+    LED_B = 0,    /* 蓝  PB12 (DS2) */
+    LED_GL,       /* 左红 PA6（网络名 LED_G_L，实际红灯） */
+    LED_RL,       /* 左蓝 PA7（网络名 LED_R_L，实际蓝灯） */
+    LED_GR,       /* 右红 PC13（网络名 LED_G_R，实际红灯） */
+    LED_RR,       /* 右蓝 PC14（网络名 LED_R_R，实际蓝灯） */
     LED_COUNT
 } LedId;
 

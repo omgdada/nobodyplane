@@ -49,25 +49,25 @@ void selftest_tick(uint32_t now)
 /* ---------------- main ---------------- */
 
 /* ---------------- 状态灯 ----------------
- *   蓝灯 LED_B   : 上锁=1Hz 慢闪，解锁=常亮
- *   右绿 LED_GR  : 1Hz 心跳（固件活着）
- *   左绿 LED_GL  : 常亮（供电正常）
- *   左右红 RL/RR : 事件闪烁
- *                   解锁被拒 = 2 次
- *                   失控保护 = 3 次
- *                   上电时闪 N 次 = 上次复位原因
- *                     N=1 POR, 2 NRST, 3 欠压, 4 看门狗, 5 软复位
+ *   DS2 蓝 (PB12) : 上锁 1Hz / 解锁常亮 / 失控也常亮
+ *   D1  红 (PA6)  : 事件 N 短闪（解锁被拒2/失控3/翻转4/低压5）；上电闪复位原因
+ *   D1  蓝 (PA7)  : 每 2 秒双闪心跳
+ *   D2  蓝 (PC14) : 上锁 1Hz / 解锁常亮
+ *   D2  红 (PC13) : 失控常亮
+ *
+ *   注意：网络名 LED_G_* 实际是红灯，LED_R_* 实际是蓝灯。
+ *   上电 N 次：1 POR, 2 NRST, 3 欠压, 4 看门狗, 5 软复位
  */
 volatile uint32_t g_reset_cause = 0;
 volatile uint32_t g_led_test = 0;      /* 1 = 所有灯常亮（用来确认颜色） */
 
-/* 事件红灯（D1 的红色灯珠，PA7）总开关：0 = 关掉，方便单独观察蓝灯心跳。
+/* 事件红灯（D1 的红色灯珠，PA6）总开关：0 = 关掉，方便单独观察蓝灯心跳。
  * 用 SWD 写这个变量即可：fc.py 没有专门命令，直接 write32 符号地址。 */
 
 static void led_red(int on)
 {
-    /* 只用 PA7（D1 的红光，亮度正常）；D2 在 PC13/PC14 备份域，太暗看不到 */
-    led_set(LED_RL, on);
+    /* PA6 is the red LED in the D1 pair (net name LED_G_L is misleading). */
+    led_set(LED_GL, on);
 }
 
 static void led_blink_red(int times)
@@ -113,15 +113,15 @@ void led_status_tick(uint32_t now)
     static int evt_left = 0, evt_on = 0;
     static uint32_t reject_seen = 0, lost_seen = 0, flip_seen = 0, batt_seen = 0;
 
-    /* 颜色确认模式：1=全亮，2=只亮 PC13(绿)，3=只亮 PC14(红) */
+    /* 颜色确认模式：1=全亮，2=只亮 D2 蓝(PC14)，3=只亮 D2 红(PC13) */
     if (g_led_test) {
         if (g_led_test == 1) {
             for (int i = 0; i < LED_COUNT; i++) {
                 led_set((LedId)i, 1);
             }
         } else {
-            led_set(LED_GR, (g_led_test == 2) ? 1 : 0);
-            led_set(LED_RR, (g_led_test == 3) ? 1 : 0);
+            led_set(LED_RR, (g_led_test == 2) ? 1 : 0);   /* blue */
+            led_set(LED_GR, (g_led_test == 3) ? 1 : 0);   /* red */
             led_set(LED_B, 0);
             led_set(LED_GL, 0);
             led_set(LED_RL, 0);
@@ -159,12 +159,11 @@ void led_status_tick(uint32_t now)
         led_set(LED_B, blue);
     }
 
-    /* 心跳：D1（PA6，普通引脚，亮度正常）每 2 秒"双闪"一次
-     * 注意：D2 在 PC13/PC14（备份域），驱动只有 ~3mA，天生就暗，所以心跳不放它那儿 */
+    /* 心跳：D1 蓝灯（PA7，网络名 LED_R_L 是反的）每 2 秒"双闪"一次 */
     {
         uint32_t ph = now % 2000u;
         int hb = (ph < 100u) || (ph >= 250u && ph < 350u);
-        led_set(LED_GL, hb);
+        led_set(LED_RL, hb);
     }
 
     /* 事件闪烁：红
@@ -194,20 +193,21 @@ void led_status_tick(uint32_t now)
         led_red(0);
     }
 
-    /* D2 (PC13/PC14): drone state, even though the VBAT-domain LEDs are dim.
-     *   armed    = green solid
+    /* D2: PC14 is the BLUE LED (net LED_R_R), PC13 is the RED LED (net
+     * LED_G_R) — the net names are inverted. VBAT-domain, so dim.
+     *   armed    = blue solid
      *   failsafe = red solid
-     *   disarmed = green 1 Hz
+     *   disarmed = blue 1 Hz
      */
     if (g_fc_state == 4) {
-        led_set(LED_GR, 0);
-        led_set(LED_RR, 1);
+        led_set(LED_GR, 1);                           /* red: failsafe */
+        led_set(LED_RR, 0);
     } else if (g_fc_state == 1) {
-        led_set(LED_GR, 1);
-        led_set(LED_RR, 0);
+        led_set(LED_GR, 0);
+        led_set(LED_RR, 1);                           /* blue: armed */
     } else {
-        led_set(LED_GR, (int)((now / 500u) & 1u));
-        led_set(LED_RR, 0);
+        led_set(LED_GR, 0);
+        led_set(LED_RR, (int)((now / 500u) & 1u));    /* blue: disarmed */
     }
 }
 
