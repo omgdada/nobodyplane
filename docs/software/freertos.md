@@ -1,7 +1,7 @@
-# 机体 FreeRTOS 任务结构
+# FreeRTOS 任务结构（机体 + 手柄）
 
 > 最后更新：2026-12-02  
-> 适用：`firmware/drone`（STM32F411CEU6，96 MHz）  
+> 适用：`firmware/drone`（STM32F411CEU6，96 MHz）、`firmware/controller`（STM32F103C8T6，72 MHz）  
 > 相关：`Core/FreeRTOSConfig.h`、`Core/main.c`、`vendor/freertos/`
 
 ---
@@ -163,4 +163,108 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 | 看门狗实测 | 未做“故意卡任务”验证 |
 | 电池 | 当前 2.6 V，BOR 复位过；**充电后才能做电机测试** |
 | 控制 dt | 现在精确 1 kHz（原来 ~954 Hz），PID 增益可能需要微调 |
-| 手柄 / nRF51 | 未改，仍是裸机 |
+| 手柄 | ✅ 已改，见 §10 |
+| nRF51 | 未改，仍是裸机 |
+
+---
+
+## 10. 手柄（2026-12-02 迁移）
+
+> 适用：`firmware/controller`（STM32F103C8T6，72 MHz）  
+> 内核：FreeRTOS **V10.3.1** + `portable/GCC/ARM_CM3`（和机体同一版本）  
+> 配置：`Core/FreeRTOSConfig.h`；堆 **8 KB**；`configMAX_PRIORITIES = 8`
+
+### 10.1 文件结构
+
+| 文件 | 内容 |
+|---|---|
+| `Core/main.c` | 时钟 / GPIO / 外设初始化 + `main()`；不再有主循环 |
+| `Core/FreeRTOSConfig.h` | 72 MHz、1 kHz tick、8 KB 堆、CM3 中断优先级 |
+| `Core/clock.c` | `millis()` = `xTaskGetTickCount()`；调度前 `delay_ms()` 用 DWT |
+| `Core/uart.c` | USART1 RX/TX 环形缓冲；TX 中断发送；`uart_write_buf()` 原子入队 16 字节帧 |
+| `App/app_tasks.c` | `input` / `tlm` / `log` / `mon` + 任务创建 + FreeRTOS hooks |
+| `App/app_state.c` | `g_armed_latch` / `g_page` / `g_rf_mode` / `g_estop` / 心跳 |
+| `App/rc_tx.c` | 1 kHz 任务；每 10 ms 发一帧（先 UART，后 nRF）；M1/M2/M3 诊断 |
+| `App/ui.c` | 4 个 OLED 页面 + 10 Hz 刷新 |
+| `App/led.c` | DS2/DS3/蜂鸣器 50 Hz |
+| `vendor/freertos/` | V10.3.1 内核 + `ARM_CM3` 端口 + `heap_4` |
+
+### 10.2 任务表
+
+| 任务 | 优先级 | 周期 | 栈（字） | 工作 |
+|---|---|---|---|---|
+| `input` | **6** | 100 Hz | 128 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
+| `rc` | 5 | 1 kHz | 192 | 每 10 ms 组帧：先 `uart_write_buf()`，再 `nrf_send()`；RF 诊断 |
+| `tlm` | 4 | 100 Hz | 128 | `tlm_tick()` 排空 USART1 RX，解析机体 TLM |
+| `ui` | 3 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2） |
+| `led` | 2 | 50 Hz | 128 | DS2 上锁 1 Hz / 解锁常亮；DS3 故障 N 闪；蜂鸣器 |
+| `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印一行摇杆/电池 |
+| `mon` | 1 | 1 Hz | 256 | 检查 6 个任务心跳；只打印，不复位 |
+| idle | 0 | — | 64 | FreeRTOS 空闲任务 |
+
+优先级数值越大越高。`configUSE_TIME_SLICING = 0`，任务优先级互不相同。
+
+### 10.3 时基与中断
+
+| 项 | 说明 |
+|---|---|
+| SysTick | FreeRTOS 1 kHz；`millis()` = `xTaskGetTickCount()` |
+| 初始化延时 | `delay_ms()` 在调度前用 DWT CYCCNT；调度后用 `vTaskDelay()` |
+| USART1 | 优先级 **1**，ISR 只填/取环形缓冲，不调用 FreeRTOS API |
+| 串口 TX | 512 B 环形缓冲；`uart_write_buf()` 关中断一次性入队 16 B，防止日志插进 RC 帧 |
+| nRF24 | `nrf_send()` 超时从 10 ms 降到 **2 ms**（`NRF_TX_WAIT_ITERS=100`），避免卡住 TLM/UI |
+
+### 10.4 共享数据
+
+| 数据 | 写者 | 读者 | 说明 |
+|---|---|---|---|
+| `g_armed_latch` | `input`（组合键）/ `rc`（急停清零） | `rc` / `ui` / `led` | 32 位原子 |
+| `g_page` | `input`（KEY_R 长按） | `ui` | 0..3 |
+| `g_rf_mode` | SWD / `rc` | `rc` / `ui` | 0 正常，1 CE 1Hz，2 连续，3 RX |
+| `g_estop` | `input`（左摇杆按下） | `rc` | 置 F_ESTOP 并清 `g_armed_latch` |
+| `g_nrf_config` | `rc` | `ui` | 缓存 CONFIG，避免 UI 在 SPI1 传输中间抢总线 |
+| `g_drone_*` | `tlm` | `ui` / `led` | TLM 解析结果 |
+| `g_hb_*` | 各任务 | `mon` | 心跳 |
+
+### 10.5 构建与烧录
+
+```powershell
+cd firmware\controller
+.\build.bat
+```
+
+烧录（第二个 ST-Link，手柄）：
+
+```powershell
+STM32_Programmer_CLI -c port=SWD sn=B55B5A1A00000000AEA0E701 mode=normal freq=1000 `
+  -w firmware\controller\build\controller.hex -v -rst
+```
+
+> ⚠️ 不要用 `pyocd -t stm32f103rc` 烧手柄：F103C8 是 1 KB 页，pyocd 的 `stm32f103rc` 别名按 2 KB 页处理，会在 `0x08002000` 失败。
+
+### 10.6 实测（2026-12-02，5 秒窗口）
+
+| 计数器 | 增量 / 秒 | 期望 | 判断 |
+|---|---|---|---|
+| `g_hb_input` | **100.4** | 100 | ✅ |
+| `g_hb_rc` | **1004** | 1000 | ✅ |
+| `g_hb_tlm` | **100.4** | 100 | ✅ |
+| `g_hb_ui` | **10** | 10 | ✅ |
+| `g_hb_led` | **50.2** | 50 | ✅ |
+| `g_hb_log` | **2** | 2 | ✅ |
+| `g_hb_mon` | **1** | 1 | ✅ |
+| `g_tx_bytes` | **1606 B/s** | 1600 | ✅ 100 帧 × 16 B |
+| `g_rx_bytes` | **1201 B/s** | TLM + 机体日志 | ✅ |
+| `g_tx_drop` / `g_rx_err` | **0 / 0** | 0 | ✅ |
+| 机体 `g_rc_frames` | **99.5 帧/s** | 100 | ✅ |
+| 机体 `g_rc_crc_err` | **0** | 0 | ✅ |
+
+### 10.7 已知限制
+
+| 项 | 状态 |
+|---|---|
+| 手柄 IWDG | 未启用；`mon` 只打印心跳停顿，不复位 |
+| 栈高水位 | 未测；`configCHECK_FOR_STACK_OVERFLOW=2` 已开 |
+| OLED 画面/按键 | 任务在跑（`g_hb_ui=10/s`），画面和 4 个按键需人工确认 |
+| nRF24 | 硬件 `VDD_PA` 仍断，RF 只作诊断；控制走有线 UART |
+| 解锁/急停 | 逻辑沿用裸机版；电机测试前必须确认台架和桨 |

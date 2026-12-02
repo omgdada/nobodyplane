@@ -1,7 +1,18 @@
 #include "clock.h"
 #include "stm32f1xx.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
-static volatile uint32_t s_tick = 0;
+/* 8 MHz HSE -> PLL x9 -> 72 MHz.
+ * APB1 = 36 MHz, APB2 = 72 MHz, ADC = 12 MHz. */
+static uint32_t s_hz = 72000000u;
+
+static void dwt_init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
 
 void clock_init(void)
 {
@@ -31,27 +42,35 @@ void clock_init(void)
     while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) {
     }
 
-    SystemCoreClock = 72000000u;
+    SystemCoreClock = s_hz;
+    dwt_init();
 }
 
-void systick_init(void)
+uint32_t clock_get_hz(void)
 {
-    SysTick_Config(SystemCoreClock / 1000u);
+    return s_hz;
 }
 
-void SysTick_Handler(void)
-{
-    s_tick++;
-}
-
+/* FreeRTOS owns SysTick (1 kHz tick, see FreeRTOSConfig.h).
+ * xTaskGetTickCount() is the 1 ms timebase used by the rest of the firmware.
+ * Before vTaskStartScheduler() it returns 0, which is fine for init code. */
 uint32_t millis(void)
 {
-    return s_tick;
+    return (uint32_t)xTaskGetTickCount();
 }
 
+/* Busy-wait based on the DWT cycle counter during init; after the scheduler
+ * starts, yield to other tasks instead of burning CPU. */
 void delay_ms(uint32_t ms)
 {
-    uint32_t start = s_tick;
-    while ((s_tick - start) < ms) {
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        vTaskDelay(pdMS_TO_TICKS(ms));
+        return;
+    }
+
+    uint32_t start = DWT->CYCCNT;
+    uint32_t cycles = (s_hz / 1000u) * ms;
+    while ((DWT->CYCCNT - start) < cycles) {
+        __asm volatile("nop");
     }
 }

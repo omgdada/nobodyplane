@@ -4,15 +4,21 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-#define UART_RX_BUF  256
+/* Both ring sizes must be powers of two. */
+#define UART_RX_BUF  256u
+#define UART_TX_BUF  512u
 
-static volatile uint8_t s_rx[UART_RX_BUF];
-static volatile uint8_t s_rx_head = 0;
-static volatile uint8_t s_rx_tail = 0;
+static volatile uint8_t  s_rx[UART_RX_BUF];
+static volatile uint16_t s_rx_head = 0, s_rx_tail = 0;
 
-volatile uint32_t g_rx_bytes = 0;
-volatile uint32_t g_rx_err   = 0;
-volatile uint32_t g_rx_drop  = 0;
+static volatile uint8_t  s_tx[UART_TX_BUF];
+static volatile uint16_t s_tx_head = 0, s_tx_tail = 0;
+
+volatile uint32_t g_rx_bytes = 0;   /* bytes received (RXNE) */
+volatile uint32_t g_rx_err   = 0;   /* ORE/FE/NE/PE events */
+volatile uint32_t g_rx_drop  = 0;   /* RX ring full */
+volatile uint32_t g_tx_bytes = 0;   /* bytes actually written to DR */
+volatile uint32_t g_tx_drop  = 0;   /* TX ring full (whole frame or byte) */
 
 void uart_init(void)
 {
@@ -27,24 +33,34 @@ void uart_init(void)
     USART1->CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE;
 
     NVIC_ClearPendingIRQ(USART1_IRQn);
+    NVIC_SetPriority(USART1_IRQn, 1);           /* no FreeRTOS API calls in the ISR */
     NVIC_EnableIRQ(USART1_IRQn);
 }
 
-/* 中断收字节：115200 下 87us/字节，主循环 10ms 轮询会 ORE，
- * 所以和机体侧一样用中断 + 环形缓冲。 */
+/* TX is interrupt-driven from a ring buffer. RX stays interrupt-driven too.
+ * The ISR only touches ring indices and counters, never FreeRTOS APIs. */
 void USART1_IRQHandler(void)
 {
     uint32_t sr = USART1->SR;
 
-    if (sr & (USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)) {
-        (void)USART1->DR;
-        g_rx_err++;
-        return;
+    /* ---- TX ---- */
+    if ((USART1->CR1 & USART_CR1_TXEIE) && (sr & USART_SR_TXE)) {
+        if (s_tx_tail != s_tx_head) {
+            USART1->DR = s_tx[s_tx_tail];
+            s_tx_tail = (uint16_t)((s_tx_tail + 1u) & (UART_TX_BUF - 1u));
+            g_tx_bytes++;
+        } else {
+            USART1->CR1 &= ~USART_CR1_TXEIE;
+        }
     }
 
-    if (sr & USART_SR_RXNE) {
+    /* ---- RX ---- */
+    if (sr & (USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)) {
+        (void)USART1->DR;                       /* reading DR clears the flags */
+        g_rx_err++;
+    } else if (sr & USART_SR_RXNE) {
         uint8_t b = (uint8_t)(USART1->DR & 0xFF);
-        uint8_t next = (uint8_t)((s_rx_head + 1u) % UART_RX_BUF);
+        uint16_t next = (uint16_t)((s_rx_head + 1u) & (UART_RX_BUF - 1u));
         g_rx_bytes++;
         if (next == s_rx_tail) {
             g_rx_drop++;
@@ -61,22 +77,52 @@ int uart_try_read(uint8_t *b)
         return 0;
     }
     *b = s_rx[s_rx_tail];
-    s_rx_tail = (uint8_t)((s_rx_tail + 1u) % UART_RX_BUF);
+    s_rx_tail = (uint16_t)((s_rx_tail + 1u) & (UART_RX_BUF - 1u));
     return 1;
 }
 
-/* 串口发送字节计数（SWD 可读）。
- * 2026-11-27 教训：手柄正常只该发 1600 B/s（100 帧 × 16 B），
- * 一旦这个数飙到 8000+，就说明有代码在热循环里打日志 —— 那会把 115200 灌满，
- * 表现为"机体帧率减半 / 主循环变慢"，但现场完全看不出原因。 */
-volatile uint32_t g_tx_bytes = 0;
+/* Caller must have interrupts disabled. */
+static int tx_put_locked(uint8_t b)
+{
+    uint16_t next = (uint16_t)((s_tx_head + 1u) & (UART_TX_BUF - 1u));
+    if (next == s_tx_tail) {
+        g_tx_drop++;
+        return 0;
+    }
+    s_tx[s_tx_head] = b;
+    s_tx_head = next;
+    return 1;
+}
 
 void uart_write_byte(uint8_t b)
 {
-    while ((USART1->SR & USART_SR_TXE) == 0) {
+    uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+    if (tx_put_locked(b)) {
+        USART1->CR1 |= USART_CR1_TXEIE;
     }
-    USART1->DR = b;
-    g_tx_bytes++;
+    __set_PRIMASK(pm);
+}
+
+/* Enqueue a complete frame atomically. This is required for the 16-byte RC
+ * frame: if a log task preempted us between bytes, the drone would see a
+ * corrupted frame. If the ring cannot hold the whole frame, drop all of it. */
+void uart_write_buf(const uint8_t *buf, int len)
+{
+    uint32_t pm = __get_PRIMASK();
+    __disable_irq();
+
+    uint16_t used = (uint16_t)((s_tx_head - s_tx_tail) & (UART_TX_BUF - 1u));
+    if ((int)(UART_TX_BUF - 1u - used) < len) {
+        g_tx_drop += (uint32_t)len;
+    } else {
+        for (int i = 0; i < len; i++) {
+            (void)tx_put_locked(buf[i]);
+        }
+        USART1->CR1 |= USART_CR1_TXEIE;
+    }
+
+    __set_PRIMASK(pm);
 }
 
 void uart_write(const char *s)

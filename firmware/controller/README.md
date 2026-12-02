@@ -1,8 +1,8 @@
-# 手柄固件 v0.2（STM32F103C8T6）
+# 手柄固件 v0.2（STM32F103C8T6，FreeRTOS）
 
 摇杆 + 按键 + OLED + 电池图标 + 机体 TLM 回传。无线（nRF24L01）仍是独立链路。
 
-不是 HAL 工程，是寄存器直写的裸机工程，好处是编译快、体积小（约 11.3KB），没有 CubeMX 配置文件的坑。
+不是 HAL 工程，是寄存器直写 + FreeRTOS 的工程。内核 **V10.3.1**（`ARM_CM3`），7 个任务，heap 8 KB；编译快，没有 CubeMX 配置文件的坑。
 
 ---
 
@@ -16,7 +16,22 @@ cd firmware\controller
 不需要额外装编译器：脚本会自动去找 STM32CubeIDE 自带的 `arm-none-eabi-gcc` 和 `make`。
 产物在 `build\`：`controller.elf` / `controller.hex` / `controller.bin`。
 
-当前占用：**flash 约 11.3KB / 64KB，RAM 约 4KB / 20KB**。
+当前占用：**flash 约 18.2KB / 64KB，RAM 约 13.2KB / 20KB**（含 8KB FreeRTOS heap）。
+
+### 1.1 FreeRTOS 任务
+
+| 任务 | 优先级 | 周期 | 栈（字） | 工作 |
+|---|---|---|---|---|
+| `input` | **6** | 100 Hz | 128 | 摇杆 + 按键 + 解锁组合键 + 切页 + 急停 |
+| `rc` | 5 | 1 kHz | 192 | 每 10 ms 发一帧：先 UART，再 nRF；RF 诊断模式 |
+| `tlm` | 4 | 100 Hz | 128 | 收机体 TLM |
+| `ui` | 3 | 10 Hz | 256 | OLED 绘制 + 刷新 |
+| `led` | 2 | 50 Hz | 128 | DS2/DS3/蜂鸣器 |
+| `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印调试行 |
+| `mon` | 1 | 1 Hz | 256 | 任务心跳监视（只打印，不复位） |
+
+`millis()` = `xTaskGetTickCount()`；调度器启动前 `delay_ms()` 用 DWT。详细说明见
+`docs/software/freertos.md` §10。
 
 ## 2. 烧录
 
@@ -60,7 +75,7 @@ cd firmware\controller
 
 | 现象 | 说明 |
 |---|---|
-| OLED 亮，第一行 `NBPL CTRL v0.1` | SPI2 + SSD1306 通了 |
+| OLED 亮，第一页标题 `FLIGHT` | SPI2 + SSD1306 通了 |
 | 4 条 `ROL PIT YAW THR` 的条形图跟着摇杆动 | ADC + DMA 通了 |
 | 松手时条形图停在**正中间**，不动 | 中点校准 + 死区生效 |
 | `H4.0xV` + 电池图标跟着手柄电量变 | PA0 分压采样对了；低电时图标闪烁 |
@@ -72,7 +87,7 @@ cd firmware\controller
 > 电压按 3.2–4.2V 映射到图标填充；低于 3.5V 时填充闪烁。
 > 手柄电量低于 2.0V（没接电池 / SW1 不在 BAT 档）显示 `H--.-V`。
 
-### 4.1 四个界面（KEY_R 短按切换）
+### 4.1 四个界面（KEY_R 长按 800ms 切换）
 
 | 页 | 标题 | 内容 |
 |---|---|---|
@@ -85,8 +100,8 @@ cd firmware\controller
 - **KEY_R 长按 800ms**：切到下一页；第 4 页再按回第 1 页。短按不动作。
 - **KEY_L + KEY_R 按住 3 秒**：仍然是解锁/上锁；按住 L 时 R 不会切页。
 - 射频诊断模式 M1/M2 下优先显示诊断界面，不参与页面切换。
-| 左下 PB7 的 LED 每 500ms 闪一次 | 主循环在跑（心跳） |
-| 串口 PA9（115200）每 500ms 一行数据 | USART1 通 |
+> 上锁/解锁看 **DS2（PB7）**：1 Hz 慢闪 = 上锁，常亮 = 解锁。  
+> 默认不打印文本日志；需要时用 SWD 把 `g_log_tx` 写 1，2 Hz 一行。
 
 **排错顺序**：先看 LED 闪不闪（不闪 = 程序没跑起来，检查烧录/晶振）→ 再看串口有没有字（没字 = USART 或波特率）
 → 再看 OLED（黑屏先查 PB12/PB14/PB13/PB15 四个脚和 `oled_init` 的复位时序）。
@@ -118,9 +133,11 @@ cd firmware\controller
 
 ```
 firmware/controller/
-├─ Core/          clock / uart / adc / spi / main + board.h(引脚表)
-├─ App/           stick(摇杆) / keys(按键) / oled + font(显示)
+├─ Core/          clock / uart / adc / spi / main + FreeRTOSConfig.h + board.h(引脚表)
+├─ App/           app_tasks / app_state / rc_tx / ui / led
+│                 + stick(摇杆) / keys(按键) / oled + font(显示) / nrf24 / rc / tlm
 ├─ vendor/cmsis/  ST 官方 CMSIS 头文件、启动文件、system_stm32f1xx.c
+├─ vendor/freertos/  FreeRTOS V10.3.1 内核 + ARM_CM3 端口 + heap_4
 ├─ Makefile
 ├─ build.ps1      编译
 └─ flash.ps1      烧录

@@ -30,6 +30,16 @@ C_SOURCES = \
   App/nrf24.c \
   App/rc.c \
   App/tlm.c \
+  App/app_state.c \
+  App/app_tasks.c \
+  App/rc_tx.c \
+  App/ui.c \
+  App/led.c \
+  vendor/freertos/tasks.c \
+  vendor/freertos/queue.c \
+  vendor/freertos/list.c \
+  vendor/freertos/portable/GCC/ARM_CM3/port.c \
+  vendor/freertos/portable/MemMang/heap_4.c \
   vendor/cmsis/device/system_stm32f1xx.c
 
 ASM_SOURCES = vendor/cmsis/device/startup_stm32f103xb.s
@@ -38,7 +48,9 @@ C_INCLUDES = \
   -ICore \
   -IApp \
   -Ivendor/cmsis/core \
-  -Ivendor/cmsis/device
+  -Ivendor/cmsis/device \
+  -Ivendor/freertos/include \
+  -Ivendor/freertos/portable/GCC/ARM_CM3
 
 C_DEFS = -DSTM32F103xB
 

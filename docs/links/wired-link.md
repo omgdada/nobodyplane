@@ -351,6 +351,25 @@ python -m pyocd cmd -t stm32f103rc -f 100k -u <SN> --connect attach \
 | `g_uart_rx_bytes` 涨、`g_uart_err` 也涨 | ⚠️ 波特率偏差/干扰 |
 | 启动时涨过、之后停住 | ⚠️ 检查 PB3 是否被别的初始化改成输入（见 §8.2） |
 
+### 7.3 手柄侧关键变量（FreeRTOS 版）
+
+| 变量 | 含义 | 正常值 |
+|---|---|---|
+| `g_hb_input` | `input` 任务心跳 | ~100/s |
+| `g_hb_rc` | `rc` 任务心跳 | ~1000/s |
+| `g_hb_tlm` | `tlm` 任务心跳 | ~100/s |
+| `g_hb_ui` | `ui` 任务心跳 | ~10/s |
+| `g_hb_led` | `led` 任务心跳 | ~50/s |
+| `g_hb_log` | `log` 任务心跳 | ~2/s |
+| `g_hb_mon` | `mon` 任务心跳 | ~1/s |
+| `g_tx_bytes` | USART1 **实际发出**的字节 | ~1600 B/s（100 帧 × 16 B） |
+| `g_rx_bytes` | USART1 收到的字节（TLM + 机体日志） | ~1200 B/s |
+| `g_tx_drop` | TX 环形缓冲满丢弃字节 | 0 |
+| `g_rx_err` | ORE/FE/NE/PE 次数 | 0 |
+
+> 手柄变量地址同样随编译变化：
+> `arm-none-eabi-nm -n firmware\controller\build\controller.elf | Select-String g_hb_`
+
 ---
 
 ## 8. 当前进度与待办
@@ -363,6 +382,7 @@ python -m pyocd cmd -t stm32f103rc -f 100k -u <SN> --connect attach \
 | 机体串口 RX 上拉 + 错误计数 | ✅ |
 | 机体 SWD 可直接读全部 RC 变量 | ✅ 已验证（`g_stage = 6`） |
 | 手柄"帧同时走串口"代码 | ✅ 已烧录，100 帧/s（2026-12-02） |
+| 手柄 FreeRTOS 移植（7 任务） | ✅ 100 帧/s、TLM 10 Hz、0 丢字节（2026-12-02） |
 | 有线链路端到端 | ✅ 1600 B/s、100 帧/s、CRC 0（2026-12-02） |
 | CH340 模块自检（TXD↔RXD 环回） | ✅ 通过 |
 

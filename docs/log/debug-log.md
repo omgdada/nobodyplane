@@ -2012,6 +2012,83 @@ UART1_RX 被永久断开。
 
 ---
 
+## 57. 手柄固件迁移到 FreeRTOS（2026-12-02）
+
+**目标**：手柄和机体统一用 FreeRTOS，主循环拆成任务；不改变摇杆/按键/OLED/TLM/RC 协议。
+
+**内核**：FreeRTOS **V10.3.1** + `portable/GCC/ARM_CM3`，来自本机 STM32Cube F1 包
+（`STM32Cube_FW_F1_V1.8.6/.../FreeRTOS/Source`），和机体 `vendor/freertos` 同一版本。
+heap_4，**8 KB**；配置 `Core/FreeRTOSConfig.h`（72 MHz、1 kHz tick）。
+
+**任务**：
+
+| 任务 | 优先级 | 周期 | 栈（字） | 工作 |
+|---|---|---|---|---|
+| `input` | **6** | 100 Hz | 128 | 摇杆 + 按键 + 解锁组合键 + 切页 + 急停 |
+| `rc` | 5 | 1 kHz | 192 | 每 10 ms 发一帧：先 UART，再 nRF；M1/M2/M3 诊断 |
+| `tlm` | 4 | 100 Hz | 128 | 排空 USART1 RX，解析机体 TLM |
+| `ui` | 3 | 10 Hz | 256 | OLED 四页绘制 + SPI2 刷新 |
+| `led` | 2 | 50 Hz | 128 | DS2/DS3/蜂鸣器 |
+| `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印调试行 |
+| `mon` | 1 | 1 Hz | 256 | 任务心跳监视（只打印，不复位） |
+| idle | 0 | — | 64 | FreeRTOS 空闲任务 |
+
+**文件变化**：
+
+| 文件 | 变化 |
+|---|---|
+| `Core/main.c` | 只保留 GPIO + 外设初始化 + `main()`；删掉主循环/绘制 |
+| `Core/clock.c` | 删掉自定义 SysTick；`millis()` = `xTaskGetTickCount()`；`delay_ms()` 调度前 DWT、调度后 `vTaskDelay()` |
+| `Core/uart.c` | 新增 512 B TX 环形缓冲 + TXE 中断；`uart_write_buf()` 关中断一次性入队 16 B |
+| `App/app_tasks.c` | 新增 `input` / `tlm` / `log` / `mon` + 任务创建 + FreeRTOS hooks |
+| `App/app_state.c` | 新增共享状态（arm/page/rf_mode/estop/心跳/CONFIG 缓存） |
+| `App/rc_tx.c` | 新增 1 kHz RC 任务；先 UART 后 nRF；M1/M2/M3 诊断 |
+| `App/ui.c` | 从 `main.c` 搬出 4 个 OLED 页面 |
+| `App/led.c` | 从 `main.c` 搬出 DS2/DS3/蜂鸣器 |
+| `vendor/freertos/` | 新增 V10.3.1 内核 + ARM_CM3 端口 |
+
+**关键修正**：
+
+1. **时钟冲突**：裸机 `clock.c` 自己定义了 `SysTick_Handler`，FreeRTOS 端口也要定义；
+   删掉裸机版，`millis()` 改用 `xTaskGetTickCount()`，否则链接冲突/时基错乱。
+2. **UART TX 不能阻塞**：原来 `uart_write_byte()` 死等 TXE，16 字节帧 1.39 ms；
+   改成 512 B 环形缓冲 + TXE 中断。RC 帧用 `uart_write_buf()` **原子入队**，
+   防止 2 Hz 日志在 16 字节中间插进来，导致机体 CRC 错。
+3. **nRF 不能拖死低优先级任务**：`nrf_send()` 超时从 500×20 µs（10 ms）降到
+   100×20 µs（**2 ms**，`NRF_TX_WAIT_ITERS`）。RC 任务仍先发 UART，再发 nRF。
+4. **SPI1 竞争**：UI 原来直接 `nrf_read_reg(0x00)`，会和 RC 任务的 `nrf_send()`
+   抢 SPI1。改成 `rc` 任务维护 `g_nrf_config` 缓存，UI 只读缓存。
+5. **栈**：`mon`/`log` 用 `vsnprintf`，栈从 128 字提到 256 字；heap 8 KB
+   总栈约 4.9 KB，加 TCB/idle 约 5.9 KB，余量约 2 KB。
+
+**实测（5 秒窗口，2026-12-02）**：
+
+| 计数器 | 增量/秒 | 期望 |
+|---|---|---|
+| `g_hb_input` | 100.4 | 100 |
+| `g_hb_rc` | 1004 | 1000 |
+| `g_hb_tlm` | 100.4 | 100 |
+| `g_hb_ui` | 10 | 10 |
+| `g_hb_led` | 50.2 | 50 |
+| `g_hb_log` | 2 | 2 |
+| `g_hb_mon` | 1 | 1 |
+| `g_tx_bytes` | 1606 B/s | 1600 |
+| `g_rx_bytes` | 1201 B/s | TLM + 机体日志 |
+| `g_tx_drop` / `g_rx_err` | 0 / 0 | 0 |
+| 机体 `g_rc_frames` | 99.5 帧/s | 100 |
+| 机体 `g_rc_crc_err` | 0 | 0 |
+
+**尺寸**：text **18,200 B**，data 100 B，bss **13,108 B**（含 8 KB heap），
+F103C8 的 64 KB flash / 20 KB RAM 都够。
+
+**待人工确认**：OLED 四个页面画面、KEY_R 长按切页、KEY_L+KEY_R 3 秒解锁、
+左摇杆急停。任务和串口链路已用 SWD 计数器验证。
+
+> 迁移没有改 `stick.c` / `keys.c` / `oled.c` / `tlm.c` / `rc.c` / `nrf24.c`
+> 的算法，只改“谁来调用、什么时候调用”。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |
