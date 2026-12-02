@@ -1817,6 +1817,8 @@ vendor 到 `firmware/drone/vendor/freertos/`，不依赖网络。
 - `main.c`：主循环拆成任务；TIM3 1 kHz 中断里 `vTaskNotifyGiveFromISR` 唤醒控制任务。
 - `main.c` 再拆出 `App/app_tasks.c` + `app_tasks.h`、`App/cli.c` + `cli.h`、
   `Core/status.c` + `status.h`；`main.c` 只剩 **176 行**（初始化 + `main()` + fault handlers）。
+- 三块板非 `main.c` 的每个 `.c` 都补齐同名 `.h`：新增 `i2c_probe.h`、`i2c_soft.h`
+  （`i2c.c` / `i2c_soft.c` 共用 `i2c.h` 接口）。审计结果：missing = 0。
 - **F411 没有 TIM6/TIM7**（`stm32f411xe.h` 未定义），所以用空闲的 **TIM3**。
 - 看门狗：`mon` 任务只有 6 个心跳都变化才 `wdg_kick()`；任一任务卡死 → 复位。
 

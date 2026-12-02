@@ -1,4 +1,4 @@
-#include "i2c.h"
+#include "i2c_soft.h"
 #include "board.h"
 #include "stm32f4xx.h"
 

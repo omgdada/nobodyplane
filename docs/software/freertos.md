@@ -36,6 +36,10 @@
 | `Core/FreeRTOSConfig.h` | 内核配置（优先级、tick、堆、中断优先级） |
 | `vendor/freertos/` | FreeRTOS 内核 + `ARM_CM4F` 端口 + `heap_4` |
 
+> 三块板（drone / controller / nrf51）里，除 `main.c` 外的每个 `.c` 都有同名 `.h`。
+> `i2c.c` 和 `i2c_soft.c` 是同一个 `i2c.h` 接口的两个后端；`i2c_soft.h` 只用于
+> 1:1 配对并说明当前用的是软件 I2C。
+
 ---
 
 ## 2. 任务表
