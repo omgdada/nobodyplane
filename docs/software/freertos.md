@@ -23,6 +23,17 @@
 > **没有改**：`fc.c`、`imu.c`、`batt.c`、`tlm.c`、`rc_rx.c`、`uart.c` 的控制逻辑；
 > 它们仍然是被任务调用的普通函数。RTOS 只负责“什么时候调用”。
 
+### 1.1 文件结构（2026-12-02 拆分）
+
+| 文件 | 内容 |
+|---|---|
+| `Core/main.c` | 时钟/外设初始化 + `main()` + CLI/状态辅助；任务函数已移出 |
+| `Core/main.h` | 与任务层共享的 CLI/状态声明（`s_line`、`s_stop_at`、`handle_line` 等） |
+| `App/app_tasks.c` | 7 个任务 + TIM3 ISR + FreeRTOS hooks |
+| `App/app_tasks.h` | `app_tasks_start()` 与 7 个心跳计数器的 `extern` |
+| `Core/FreeRTOSConfig.h` | 内核配置（优先级、tick、堆、中断优先级） |
+| `vendor/freertos/` | FreeRTOS 内核 + `ARM_CM4F` 端口 + `heap_4` |
+
 ---
 
 ## 2. 任务表

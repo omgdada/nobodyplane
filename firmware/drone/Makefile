@@ -28,6 +28,7 @@ C_SOURCES = \
   App/fc.c \
   App/batt.c \
   App/tlm.c \
+  App/app_tasks.c \
   Core/pwm.c \
   vendor/cmsis/device/system_stm32f4xx.c \
   vendor/freertos/tasks.c \
