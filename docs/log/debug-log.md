@@ -1815,8 +1815,8 @@ vendor 到 `firmware/drone/vendor/freertos/`，不依赖网络。
 - `clock.c`：删掉应用自己的 `SysTick_Handler`；`millis()` 改成 `xTaskGetTickCount()`；
   初始化阶段的 `delay_ms()` 改用 **DWT 周期计数器**（调度器启动前 SysTick 还没跑）。
 - `main.c`：主循环拆成任务；TIM3 1 kHz 中断里 `vTaskNotifyGiveFromISR` 唤醒控制任务。
-- `main.c` 再拆出 `App/app_tasks.c` + `app_tasks.h`；`main.c` 保留初始化/CLI/状态辅助，
-  新增 `Core/main.h` 放与任务层共享的 CLI/状态声明。
+- `main.c` 再拆出 `App/app_tasks.c` + `app_tasks.h`、`App/cli.c` + `cli.h`、
+  `Core/status.c` + `status.h`；`main.c` 只剩 **176 行**（初始化 + `main()` + fault handlers）。
 - **F411 没有 TIM6/TIM7**（`stm32f411xe.h` 未定义），所以用空闲的 **TIM3**。
 - 看门狗：`mon` 任务只有 6 个心跳都变化才 `wdg_kick()`；任一任务卡死 → 复位。
 

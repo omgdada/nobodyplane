@@ -11,6 +11,8 @@
 #include "tlm.h"
 #include "main.h"
 #include "app_tasks.h"
+#include "status.h"
+#include "cli.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -104,30 +106,12 @@ static void rc_task(void *arg)
         char ch;
 
         while (uart_try_read(&ch)) {
-            s_last_rx = now;
-            g_uart_rx_bytes++;
-
             if (rc_rx_byte((uint8_t)ch)) {
                 continue;
             }
-
-            uart_write_byte((uint8_t)ch);
-            if (ch == '\r' || ch == '\n') {
-                if (s_len > 0) {
-                    s_line[s_len] = 0;
-                    handle_line(s_line);
-                    s_len = 0;
-                }
-            } else if (s_len < (int)sizeof(s_line) - 1) {
-                s_line[s_len++] = ch;
-            }
+            cli_feed((uint8_t)ch);
         }
-        if (s_len > 0 && (now - s_last_rx) > 1000) {
-            s_line[s_len] = 0;
-            log_printf("\r\n");
-            handle_line(s_line);
-            s_len = 0;
-        }
+        cli_tick(now);
 
         rc_rx_tick(now);
         g_hb_rc++;
@@ -201,8 +185,7 @@ static void led_task(void *arg)
     (void)arg;
     for (;;) {
         uint32_t now = millis();
-        selftest_tick(now);
-        led_status_tick(now);
+        status_tick(now);
         g_hb_led++;
         vTaskDelay(10);
     }

@@ -27,8 +27,10 @@
 
 | 文件 | 内容 |
 |---|---|
-| `Core/main.c` | 时钟/外设初始化 + `main()` + CLI/状态辅助；任务函数已移出 |
-| `Core/main.h` | 与任务层共享的 CLI/状态声明（`s_line`、`s_stop_at`、`handle_line` 等） |
+| `Core/main.c` | 时钟/外设初始化 + `main()` + fault handlers（176 行） |
+| `Core/main.h` | `kConn` / `s_stop_at` / `g_led_red_en` / I2C/IMU 诊断全局 |
+| `App/cli.c` / `cli.h` | 命令行解析、`print_status()`、`gcs_tick()`、`cli_feed/cli_tick` |
+| `Core/status.c` / `status.h` | 状态灯、自检、复位原因、`status_init/tick/selftest` |
 | `App/app_tasks.c` | 7 个任务 + TIM3 ISR + FreeRTOS hooks |
 | `App/app_tasks.h` | `app_tasks_start()` 与 7 个心跳计数器的 `extern` |
 | `Core/FreeRTOSConfig.h` | 内核配置（优先级、tick、堆、中断优先级） |

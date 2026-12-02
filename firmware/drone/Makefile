@@ -20,6 +20,7 @@ C_SOURCES = \
   Core/clock.c \
   Core/uart.c \
   Core/led.c \
+  Core/status.c \
   Core/i2c_probe.c \
   Core/usb_cdc.c \
   App/imu.c \
@@ -28,6 +29,7 @@ C_SOURCES = \
   App/fc.c \
   App/batt.c \
   App/tlm.c \
+  App/cli.c \
   App/app_tasks.c \
   Core/pwm.c \
   vendor/cmsis/device/system_stm32f4xx.c \
