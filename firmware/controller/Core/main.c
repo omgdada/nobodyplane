@@ -61,8 +61,25 @@ static void gpio_init(void)
 
 /* ---------------------------------------------------------------- main */
 
+static uint32_t reset_cause_capture(void)
+{
+    uint32_t csr = RCC->CSR;
+    uint32_t cause = 0;
+
+    if (csr & RCC_CSR_IWDGRSTF)      cause = 4;
+    else if (csr & RCC_CSR_WWDGRSTF) cause = 6;
+    else if (csr & RCC_CSR_SFTRSTF)  cause = 5;
+    else if (csr & RCC_CSR_PORRSTF)  cause = 1;
+    else if (csr & RCC_CSR_PINRSTF)  cause = 2;
+
+    RCC->CSR |= RCC_CSR_RMVF;        /* clear the flags for next boot */
+    return cause;
+}
+
 int main(void)
 {
+    g_reset_cause = reset_cause_capture();
+
     clock_init();
     gpio_init();
     uart_init();
@@ -73,6 +90,7 @@ int main(void)
     tlm_init();
 
     log_printf("\r\n=== nobodyplane controller v0.2 (FreeRTOS) ===\r\n");
+    log_printf("reset cause: %lu\r\n", (unsigned long)g_reset_cause);
     log_printf("calibrating sticks, keep them centered...\r\n");
 
     delay_ms(100);

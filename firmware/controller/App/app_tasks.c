@@ -9,6 +9,7 @@
 #include "tlm.h"
 #include "ui.h"
 #include "uart.h"
+#include "wdg.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -86,6 +87,9 @@ static void input_task(void *arg)
                 } else if (!combo_latched
                            && (uint32_t)(now - combo_start_ms) >= 3000u) {
                     g_armed_latch = !g_armed_latch;
+                    if (g_armed_latch) {
+                        wdg_start();   /* same idea as drone fc_arm() */
+                    }
                     combo_latched = 1;
                 }
             } else {
@@ -164,12 +168,17 @@ static void mon_task(void *arg)
     for (;;) {
         g_hb_mon++;
 
-        if (g_hb_input == prev_input) log_printf("[MON] input stalled\r\n");
-        if (g_hb_rc    == prev_rc)    log_printf("[MON] rc stalled\r\n");
-        if (g_hb_tlm   == prev_tlm)   log_printf("[MON] tlm stalled\r\n");
-        if (g_hb_ui    == prev_ui)    log_printf("[MON] ui stalled\r\n");
-        if (g_hb_led   == prev_led)   log_printf("[MON] led stalled\r\n");
-        if (g_hb_log   == prev_log)   log_printf("[MON] log stalled\r\n");
+        int ok = 1;
+        if (g_hb_input == prev_input) { ok = 0; log_printf("[MON] input stalled\r\n"); }
+        if (g_hb_rc    == prev_rc)    { ok = 0; log_printf("[MON] rc stalled\r\n"); }
+        if (g_hb_tlm   == prev_tlm)   { ok = 0; log_printf("[MON] tlm stalled\r\n"); }
+        if (g_hb_ui    == prev_ui)    { ok = 0; log_printf("[MON] ui stalled\r\n"); }
+        if (g_hb_led   == prev_led)   { ok = 0; log_printf("[MON] led stalled\r\n"); }
+        if (g_hb_log   == prev_log)   { ok = 0; log_printf("[MON] log stalled\r\n"); }
+
+        if (ok) {
+            wdg_kick();
+        }
 
         prev_input = g_hb_input;
         prev_rc    = g_hb_rc;
@@ -198,17 +207,20 @@ void app_tasks_start(void)
 {
     BaseType_t ok = pdTRUE;
 
-    if (xTaskCreate(input_task, "in",  128, NULL, 6, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(rc_tx_task, "rc",  192, NULL, 5, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(tlm_task,   "tlm", 128, NULL, 4, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(ui_task,    "ui",  256, NULL, 3, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(led_task,   "led", 128, NULL, 2, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(input_task, "in",  128, NULL, 7, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(rc_tx_task, "rc",  192, NULL, 6, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(tlm_task,   "tlm", 128, NULL, 5, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(ui_task,    "ui",  256, NULL, 4, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(led_task,   "led", 128, NULL, 3, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(mon_task,   "mon", 256, NULL, 2, NULL) != pdPASS) ok = pdFALSE;
     if (xTaskCreate(log_task,   "log", 256, NULL, 1, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(mon_task,   "mon", 256, NULL, 1, NULL) != pdPASS) ok = pdFALSE;
 
     if (ok != pdTRUE) {
         fault_loop();
     }
+
+    log_printf("tasks: in=100Hz rc=1kHz tlm=100Hz ui=10Hz led=50Hz mon=1Hz log=2Hz\r\n");
+    log_printf("heap free: %lu bytes\r\n", (unsigned long)xPortGetFreeHeapSize());
 
     vTaskStartScheduler();
 

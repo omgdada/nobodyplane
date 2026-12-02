@@ -16,21 +16,24 @@ cd firmware\controller
 不需要额外装编译器：脚本会自动去找 STM32CubeIDE 自带的 `arm-none-eabi-gcc` 和 `make`。
 产物在 `build\`：`controller.elf` / `controller.hex` / `controller.bin`。
 
-当前占用：**flash 约 18.2KB / 64KB，RAM 约 13.2KB / 20KB**（含 8KB FreeRTOS heap）。
+当前占用：**flash 约 18.6KB / 64KB，RAM 约 13.2KB / 20KB**（含 8KB FreeRTOS heap）。
 
 ### 1.1 FreeRTOS 任务
 
 | 任务 | 优先级 | 周期 | 栈（字） | 工作 |
 |---|---|---|---|---|
-| `input` | **6** | 100 Hz | 128 | 摇杆 + 按键 + 解锁组合键 + 切页 + 急停 |
-| `rc` | 5 | 1 kHz | 192 | 每 10 ms 发一帧：先 UART，再 nRF；RF 诊断模式 |
-| `tlm` | 4 | 100 Hz | 128 | 收机体 TLM |
-| `ui` | 3 | 10 Hz | 256 | OLED 绘制 + 刷新 |
-| `led` | 2 | 50 Hz | 128 | DS2/DS3/蜂鸣器 |
+| `input` | **7** | 100 Hz | 128 | 摇杆 + 按键 + 解锁组合键 + 切页 + 急停 |
+| `rc` | 6 | 1 kHz | 192 | 每 10 ms 发一帧：先 UART，再 nRF；RF 诊断模式 |
+| `tlm` | 5 | 100 Hz | 128 | 收机体 TLM |
+| `ui` | 4 | 10 Hz | 256 | OLED 绘制 + 刷新 |
+| `led` | 3 | 50 Hz | 128 | DS2/DS3/蜂鸣器 |
+| `mon` | 2 | 1 Hz | 256 | 6 个任务心跳；全部存活才喂 IWDG |
 | `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印调试行 |
-| `mon` | 1 | 1 Hz | 256 | 任务心跳监视（只打印，不复位） |
 
-`millis()` = `xTaskGetTickCount()`；调度器启动前 `delay_ms()` 用 DWT。详细说明见
+`millis()` = `xTaskGetTickCount()`；调度器启动前 `delay_ms()` 用 DWT。  
+**IWDG** 在首次解锁时启动（2 s），`mon` 每秒仅在 6 个心跳都变化时喂狗；
+台架调试可在解锁前用 SWD 把 `g_wdg_enable` 写 0。复位原因在 `g_reset_cause`
+（1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG），启动日志也会打印。详细说明见
 `docs/software/freertos.md` §10。
 
 ## 2. 烧录

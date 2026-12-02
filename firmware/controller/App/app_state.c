@@ -21,3 +21,4 @@ volatile uint32_t g_key_r_longs = 0;
 volatile uint32_t g_page_switches = 0;
 
 volatile uint32_t g_nrf_config = 0;
+volatile uint32_t g_reset_cause = 0;

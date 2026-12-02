@@ -35,6 +35,7 @@ C_SOURCES = \
   App/rc_tx.c \
   App/ui.c \
   App/led.c \
+  App/wdg.c \
   vendor/freertos/tasks.c \
   vendor/freertos/queue.c \
   vendor/freertos/list.c \

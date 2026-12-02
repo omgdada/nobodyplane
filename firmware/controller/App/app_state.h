@@ -36,4 +36,7 @@ extern volatile uint32_t g_page_switches;
  * may be in the middle of a transfer. */
 extern volatile uint32_t g_nrf_config;
 
+/* Last reset cause: 1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG. */
+extern volatile uint32_t g_reset_cause;
+
 #endif /* APP_STATE_H */

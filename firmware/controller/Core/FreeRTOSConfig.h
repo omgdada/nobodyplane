@@ -8,13 +8,13 @@
  * Tick:  1 kHz, so xTaskGetTickCount() is a millisecond counter.
  *
  * Task priorities (higher number = higher priority):
- *   6  input   100 Hz  sticks + keys + arm/page logic
- *   5  rc     1 kHz   100 Hz RC frames (UART first, then nRF)
- *   4  tlm    100 Hz  USART1 RX -> telemetry parser
- *   3  ui      10 Hz  OLED draw + flush (SPI2)
- *   2  led     50 Hz  DS2/DS3/buzzer patterns
+ *   7  input   100 Hz  sticks + keys + arm/page logic
+ *   6  rc     1 kHz   100 Hz RC frames (UART first, then nRF)
+ *   5  tlm    100 Hz  USART1 RX -> telemetry parser
+ *   4  ui      10 Hz  OLED draw + flush (SPI2)
+ *   3  led     50 Hz  DS2/DS3/buzzer patterns
+ *   2  mon      1 Hz  heartbeat monitor / IWDG feed
  *   1  log      2 Hz  optional debug text
- *   1  mon      1 Hz  heartbeat monitor
  *   0  idle
  *
  * The UART ISR only moves bytes between the hardware and ring buffers;
@@ -33,7 +33,7 @@
 #define configUSE_16_BIT_TICKS                  0
 #define configIDLE_SHOULD_YIELD                 0
 #define configUSE_TASK_NOTIFICATIONS            1
-#define configUSE_MUTEXES                       0
+#define configUSE_MUTEXES                       1
 #define configUSE_RECURSIVE_MUTEXES             0
 #define configUSE_COUNTING_SEMAPHORES           0
 #define configQUEUE_REGISTRY_SIZE               0

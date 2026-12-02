@@ -187,19 +187,20 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 | `App/rc_tx.c` | 1 kHz 任务；每 10 ms 发一帧（先 UART，后 nRF）；M1/M2/M3 诊断 |
 | `App/ui.c` | 4 个 OLED 页面 + 10 Hz 刷新 |
 | `App/led.c` | DS2/DS3/蜂鸣器 50 Hz |
+| `App/wdg.c` | 首次解锁启动 IWDG（2 s），`mon` 喂狗 |
 | `vendor/freertos/` | V10.3.1 内核 + `ARM_CM3` 端口 + `heap_4` |
 
 ### 10.2 任务表
 
 | 任务 | 优先级 | 周期 | 栈（字） | 工作 |
 |---|---|---|---|---|
-| `input` | **6** | 100 Hz | 128 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
-| `rc` | 5 | 1 kHz | 192 | 每 10 ms 组帧：先 `uart_write_buf()`，再 `nrf_send()`；RF 诊断 |
-| `tlm` | 4 | 100 Hz | 128 | `tlm_tick()` 排空 USART1 RX，解析机体 TLM |
-| `ui` | 3 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2） |
-| `led` | 2 | 50 Hz | 128 | DS2 上锁 1 Hz / 解锁常亮；DS3 故障 N 闪；蜂鸣器 |
+| `input` | **7** | 100 Hz | 128 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
+| `rc` | 6 | 1 kHz | 192 | 每 10 ms 组帧：先 `uart_write_buf()`，再 `nrf_send()`；RF 诊断 |
+| `tlm` | 5 | 100 Hz | 128 | `tlm_tick()` 排空 USART1 RX，解析机体 TLM |
+| `ui` | 4 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2） |
+| `led` | 3 | 50 Hz | 128 | DS2 上锁 1 Hz / 解锁常亮；DS3 故障 N 闪；蜂鸣器 |
+| `mon` | 2 | 1 Hz | 256 | 检查 6 个任务心跳；全部存活才 `wdg_kick()` |
 | `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印一行摇杆/电池 |
-| `mon` | 1 | 1 Hz | 256 | 检查 6 个任务心跳；只打印，不复位 |
 | idle | 0 | — | 64 | FreeRTOS 空闲任务 |
 
 优先级数值越大越高。`configUSE_TIME_SLICING = 0`，任务优先级互不相同。
@@ -213,6 +214,7 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 | USART1 | 优先级 **1**，ISR 只填/取环形缓冲，不调用 FreeRTOS API |
 | 串口 TX | 512 B 环形缓冲；`uart_write_buf()` 关中断一次性入队 16 B，防止日志插进 RC 帧 |
 | nRF24 | `nrf_send()` 超时从 10 ms 降到 **2 ms**（`NRF_TX_WAIT_ITERS=100`），避免卡住 TLM/UI |
+| IWDG | 首次解锁启动，**2 s**；`mon` 每秒仅在 6 个心跳都变化时 `wdg_kick()`，否则停喂直到复位 |
 
 ### 10.4 共享数据
 
@@ -225,6 +227,7 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 | `g_nrf_config` | `rc` | `ui` | 缓存 CONFIG，避免 UI 在 SPI1 传输中间抢总线 |
 | `g_drone_*` | `tlm` | `ui` / `led` | TLM 解析结果 |
 | `g_hb_*` | 各任务 | `mon` | 心跳 |
+| `g_reset_cause` | `main` 启动 | 调试 | 1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG |
 
 ### 10.5 构建与烧录
 
@@ -248,22 +251,25 @@ STM32_Programmer_CLI -c port=SWD sn=B55B5A1A00000000AEA0E701 mode=normal freq=10
 |---|---|---|---|
 | `g_hb_input` | **100.4** | 100 | ✅ |
 | `g_hb_rc` | **1004** | 1000 | ✅ |
-| `g_hb_tlm` | **100.4** | 100 | ✅ |
+| `g_hb_tlm` | **100.6** | 100 | ✅ |
 | `g_hb_ui` | **10** | 10 | ✅ |
 | `g_hb_led` | **50.2** | 50 | ✅ |
 | `g_hb_log` | **2** | 2 | ✅ |
 | `g_hb_mon` | **1** | 1 | ✅ |
 | `g_tx_bytes` | **1606 B/s** | 1600 | ✅ 100 帧 × 16 B |
 | `g_rx_bytes` | **1201 B/s** | TLM + 机体日志 | ✅ |
-| `g_tx_drop` / `g_rx_err` | **0 / 0** | 0 | ✅ |
+| `g_tx_drop` / `g_rx_err` | **0 / 1** | 0 | ✅ 1 次为启动瞬间，之后不涨 |
 | 机体 `g_rc_frames` | **99.5 帧/s** | 100 | ✅ |
 | 机体 `g_rc_crc_err` | **0** | 0 | ✅ |
+
+尺寸：text **18,624 B**，data 104 B，bss **13,120 B**（含 8 KB heap）。
 
 ### 10.7 已知限制
 
 | 项 | 状态 |
 |---|---|
-| 手柄 IWDG | 未启用；`mon` 只打印心跳停顿，不复位 |
+| 手柄 IWDG | 首次解锁启动，**2 s**；`mon` 仅在 6 个心跳都变化时喂狗；`g_wdg_enable=0` 可在解锁前关闭（台架调试） |
+| 复位原因 | `g_reset_cause`：1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG；启动日志打印 |
 | 栈高水位 | 未测；`configCHECK_FOR_STACK_OVERFLOW=2` 已开 |
 | OLED 画面/按键 | 任务在跑（`g_hb_ui=10/s`），画面和 4 个按键需人工确认 |
 | nRF24 | 硬件 `VDD_PA` 仍断，RF 只作诊断；控制走有线 UART |
