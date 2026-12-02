@@ -20,7 +20,6 @@
 volatile uint32_t g_cmd_count = 0;
 volatile uint32_t g_last_cmd_motor = 0;
 volatile uint32_t g_last_cmd_duty = 0;
-volatile uint32_t g_uart_rx_bytes = 0;
 
 char     s_line[40];
 int      s_len = 0;
@@ -399,7 +398,6 @@ void gcs_tick(uint32_t now)
 void cli_feed(uint8_t ch)
 {
     s_last_rx = millis();
-    g_uart_rx_bytes++;
 
     uart_write_byte(ch);
     if (ch == '\r' || ch == '\n') {

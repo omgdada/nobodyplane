@@ -50,24 +50,25 @@ void selftest_tick(uint32_t now)
 
 /* ---------------- 状态灯 ----------------
  *   DS2 蓝 (PB12) : 上锁 1Hz / 解锁常亮 / 失控也常亮
- *   D1  红 (PA6)  : 事件 N 短闪（解锁被拒2/失控3/翻转4/低压5）；上电闪复位原因
- *   D1  蓝 (PA7)  : 每 2 秒双闪心跳
+ *   D1  蓝 (PA6)  : 每 2 秒双闪心跳
+ *   D1  红 (PA7)  : 事件 N 短闪（解锁被拒2/失控3/翻转4/低压5）；上电闪复位原因
  *   D2  蓝 (PC14) : 上锁 1Hz / 解锁常亮
  *   D2  红 (PC13) : 失控常亮
  *
- *   注意：网络名 LED_G_* 实际是红灯，LED_R_* 实际是蓝灯。
+ *   注意：D1 的 G 网络（PA6）是蓝、R 网络（PA7）是红；
+ *         D2 的 G 网络（PC13）是红、R 网络（PC14）是蓝，两对方向相反。
  *   上电 N 次：1 POR, 2 NRST, 3 欠压, 4 看门狗, 5 软复位
  */
 volatile uint32_t g_reset_cause = 0;
 volatile uint32_t g_led_test = 0;      /* 1 = 所有灯常亮（用来确认颜色） */
 
-/* 事件红灯（D1 的红色灯珠，PA6）总开关：0 = 关掉，方便单独观察蓝灯心跳。
+/* 事件红灯（D1 的红色灯珠，PA7）总开关：0 = 关掉，方便单独观察蓝灯心跳。
  * 用 SWD 写这个变量即可：fc.py 没有专门命令，直接 write32 符号地址。 */
 
 static void led_red(int on)
 {
-    /* PA6 is the red LED in the D1 pair (net name LED_G_L is misleading). */
-    led_set(LED_GL, on);
+    /* D1 red LED = PA7 (net LED_R_L). */
+    led_set(LED_RL, on);
 }
 
 static void led_blink_red(int times)
@@ -159,11 +160,11 @@ void led_status_tick(uint32_t now)
         led_set(LED_B, blue);
     }
 
-    /* 心跳：D1 蓝灯（PA7，网络名 LED_R_L 是反的）每 2 秒"双闪"一次 */
+    /* 心跳：D1 蓝灯（PA6，网络名 LED_G_L）每 2 秒"双闪"一次 */
     {
         uint32_t ph = now % 2000u;
         int hb = (ph < 100u) || (ph >= 250u && ph < 350u);
-        led_set(LED_RL, hb);
+        led_set(LED_GL, hb);
     }
 
     /* 事件闪烁：红

@@ -105,8 +105,16 @@ void i2c1_init(void)
 {
     RCC->AHB1ENR |= RCC_AHB1ENR_GPIOBEN;
     GPIOB->BSRR = PIN_MASK;                 /* 输出寄存器先写 1 */
-    GPIOB->MODER &= ~(PIN_MASK * 3u);       /* 两个脚先做成输入（释放总线） */
-    GPIOB->PUPDR |= (1u << (SCL_PIN * 2)) | (1u << (SDA_PIN * 2));
+
+    /* 只清 PB4/PB5 的 MODER，千万不能碰别的脚。
+     * 旧代码写成 ~(PIN_MASK * 3u)：PIN_MASK=0x30，乘 3 得 0x90，
+     * 实际清掉的是 bit7（PB3 的 MODER 高位）和 bit4，把 UART1_RX(PB3)
+     * 从“复用”改成了“输入”，有线链路因此一个字节都收不到。 */
+    GPIOB->MODER &= ~((3u << (SCL_PIN * 2)) | (3u << (SDA_PIN * 2)));
+
+    GPIOB->PUPDR = (GPIOB->PUPDR
+                    & ~((3u << (SCL_PIN * 2)) | (3u << (SDA_PIN * 2))))
+                 | (1u << (SCL_PIN * 2)) | (1u << (SDA_PIN * 2));
     bb_delay();
 }
 

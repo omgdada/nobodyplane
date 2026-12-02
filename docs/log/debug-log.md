@@ -1961,9 +1961,54 @@ sim=0  flipen=1  stab=1  kp=2  ki=0  kd=0  idle=160  trimr=0  trimp=5.1
 所以状态帧永远收不到（`g_drone_state_ok=0`，DS1 停在 0.5 Hz 兜底）。
 补上 `TASKS_STARTRX` 后，`g_drone_state_ok` 以 **5 Hz** 增长，DS1 按状态显示。
 
-**踩坑 2（PA6 常亮）**：D1（PA6/PA7）是**高电平亮**，D2（PC13/PC14）是**低电平亮**；
-`led.c active_low()` 原来把“所有非蓝灯”都按低电平处理，导致空闲时把 PA6 拉高、D1 红灯常亮。
-改成只对 D2 取反后，PA6 空闲为 0，D1 红只在事件时闪。
+**踩坑 2（PA6 常亮）**：D1 的实际颜色是 **PA6=蓝（心跳）、PA7=红（事件）**，
+且 D1 **高电平亮**、D2 **低电平亮**。`led.c active_low()` 原来把“所有非蓝灯”都按低电平处理，
+导致空闲时把 PA6 拉高、蓝灯常亮。改成只对 D2 取反，并把心跳/事件角色恢复到 PA6/PA7 后，
+PA6 只在心跳双闪时亮，PA7 红灯只在事件时闪。
+
+---
+
+## 56. 有线链路“0 字节”根因：软件 I2C 初始化误改 PB3（2026-12-02）
+
+**现象**：手柄 100 Hz 发帧、DS2 常亮，机体 `g_rc_frames` 停在 15 不再增长，
+`g_uart_rx_bytes=0`，`g_uart_ovf=3330`，`g_rc_crc_err=0`。一度怀疑 J1 pin6↔P1 pin6 断线。
+
+**根因**：`Core/i2c_soft.c` 的 `i2c1_init()` 想只把 PB4/PB5 设成输入，却写成
+
+    GPIOB->MODER &= ~(PIN_MASK * 3u);      /* PIN_MASK = (1<<5)|(1<<4) = 0x30 */
+
+`0x30 * 3 = 0x90`，清掉的是 **bit7（PB3 的 MODER 高位）**和 bit4，PB3 从 `10`（AF）
+变成 `00`（输入）。`imu_init()` 在 `uart_init()` 之后调用 `i2c1_init()`，于是
+UART1_RX 被永久断开。
+
+**证据**：
+
+| 项目 | 修复前 | 修复后 |
+|---|---|---|
+| `GPIOB->MODER` | `0x0120A000`（PB3=00） | `0x0120A080`（PB3=10） |
+| `GPIOB->AFR[0]` | `0x22007000`（PB3=AF7） | 不变 |
+| `g_uart_rx_bytes` | 0（且只统计 CLI 字节） | **+1600/s**（含 RC 帧） |
+| `g_rc_frames` | 15，停住 | **+100/s** |
+| `g_rc_crc_err` | 0 | 0 |
+
+启动窗口（`uart_init()` 到 `imu_init()` 之间约 2 s）能收，所以环形缓冲溢出
+3330 字节；`i2c1_init()` 一执行就彻底断。调度器启动后把缓冲里的 240 字节
+解析成 15 帧，正好对上 `g_rc_frames=15`。
+
+**修复**：
+
+1. `i2c_soft.c` 只清 PB4/PB5：
+   `GPIOB->MODER &= ~((3u << (SCL_PIN*2)) | (3u << (SDA_PIN*2)));`
+   并把 PUPDR 先清后置（01 = 上拉）。
+2. `g_uart_rx_bytes` 从 `cli_feed()` 移到 `USART1_IRQHandler()`，
+   现在统计**所有** RX 字节；以前 RC 帧字节被 `rc_rx_byte()` 消费，根本不进这个计数器，
+   所以它长期为 0，是这次误判的直接原因。
+
+**验证**：2 秒窗口 `g_uart_rx_bytes +3216`（1600 B/s）、`g_rc_frames +201`
+（100 帧/s）、`g_rc_crc_err +0`、`g_rc_thr=1000`、`g_rc_flags=0`（手柄未解锁）。
+
+> 教训：任何 `GPIOx->MODER` 的读改写都必须用 `3u << (pin*2)` 逐脚算掩码，
+> 不要用“引脚位掩码 × 3”这种写法——它清的是相邻的 MODER 位。
 
 ---
 
