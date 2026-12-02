@@ -1956,6 +1956,10 @@ sim=0  flipen=1  stab=1  kp=2  ki=0  kd=0  idle=160  trimr=0  trimp=5.1
 
 > ⚠️ DS1 的新灯语需要把 **nRF51 固件**也重烧；D2 已在当前机体固件里生效。
 
+**踩坑**：nRF51 的 UART 原来只调了 `TASKS_STARTTX`，**没调 `TASKS_STARTRX`**，
+所以状态帧永远收不到（`g_drone_state_ok=0`，DS1 停在 0.5 Hz 兜底）。
+补上 `TASKS_STARTRX` 后，`g_drone_state_ok` 以 **5 Hz** 增长，DS1 按状态显示。
+
 ---
 
 ## 附：已验证可用的关键参数

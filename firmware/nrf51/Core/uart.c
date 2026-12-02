@@ -51,6 +51,12 @@ void uart_init(void)
 
     NRF_UART0->EVENTS_TXDRDY = 0;
     NRF_UART0->TASKS_STARTTX = 1;
+
+    /* The nRF51 UART needs an explicit STARTRX; without it EVENTS_RXDRDY
+     * never fires (the original firmware only ever transmitted battery
+     * frames, so this was missing). */
+    NRF_UART0->EVENTS_RXDRDY = 0;
+    NRF_UART0->TASKS_STARTRX = 1;
 }
 
 static int buf_space(void)
