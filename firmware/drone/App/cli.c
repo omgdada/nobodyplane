@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "main.h"
 #include "status.h"
+#include "cfg.h"
 #include "stm32f4xx.h"
 #include "clock.h"
 #include "uart.h"
@@ -76,6 +77,12 @@ void handle_line(char *line)
         log_printf("arm | disarm | rc | batt        (batt = battery voltage)\r\n");
         log_printf("batt sim <mv> | batt prot <0|1> | batt low <mv> | batt crit <mv>\r\n");
         log_printf("batt delay <ms> | batt ramp <ms> | batt hold <ms>\r\n");
+        log_printf("save                           (write trim/PID to flash)\r\n");
+        return;
+    }
+    if (strcmp(line, "save") == 0) {
+        g_cfg_save_req = 1;
+        log_printf("cfg: save requested\r\n");
         return;
     }
     if (strncmp(line, "batt", 4) == 0) {

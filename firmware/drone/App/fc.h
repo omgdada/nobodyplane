@@ -119,6 +119,7 @@ extern volatile int32_t  g_batt_comp_q8;
 /* 机械零点/微调（度） */
 extern volatile float    g_trim_roll;
 extern volatile float    g_trim_pitch;
+extern volatile int32_t  g_idle_duty;
 
 /* 台架油门覆盖（0 = 用摇杆/手柄） */
 extern volatile int32_t  g_thr_bench;

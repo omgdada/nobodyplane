@@ -24,4 +24,7 @@ void imu_update(float dt);
 
 const Imu *imu_get(void);
 
+/* Mounting orientation (0=chip up, 1=flip X, 2=flip Y, 3=rotate Z 180). */
+extern volatile uint32_t g_imu_mount;
+
 #endif /* IMU_H */

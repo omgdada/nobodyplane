@@ -13,6 +13,7 @@
 #include "app_tasks.h"
 #include "status.h"
 #include "cli.h"
+#include "cfg.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -211,6 +212,19 @@ static void monitor_task(void *arg)
         if (ok) {
             wdg_kick();
         }
+
+        /* Flash save request: only while disarmed. The sector erase
+         * stalls the MCU for ~250 ms, so never do this with motors live. */
+        if (g_cfg_save_req) {
+            g_cfg_save_req = 0;
+            if (g_fc_state == 0) {
+                int r = cfg_save();
+                log_printf("cfg: save %s (%d)\r\n", r == 0 ? "ok" : "fail", r);
+            } else {
+                log_printf("cfg: disarm before save\r\n");
+            }
+        }
+
         g_hb_mon++;
     }
 }

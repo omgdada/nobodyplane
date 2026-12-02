@@ -33,6 +33,7 @@
 #include "main.h"
 #include "app_tasks.h"
 #include "status.h"
+#include "cfg.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -113,6 +114,7 @@ int main(void)
     fc_init();
     batt_init();
     tlm_init();
+    cfg_load();          /* restore trim / idle / PID from flash, if valid */
 
 #if CLK_MHZ >= 48
     /* USB CDC 默认关闭：飞行/台架都不需要它，而它一旦初始化，
