@@ -142,13 +142,38 @@ static void radio_send_test(void)
 
     /* LFLEN=6, S0LEN=0, S1LEN=3 */
     NRF_RADIO->PCNF0 = (6u << 0) | (0u << 8) | (3u << 16);
-    /* MAXLEN=16, STATLEN=0, BALEN=4, ENDIAN=0(LSB 先发), WHITEEN=1 */
+    /* MAXLEN=16, STATLEN=0, BALEN=4, ENDIAN=g_endian, WHITEEN=1 */
     NRF_RADIO->PCNF1 = (16u << 0) | (0u << 8) | (4u << 16)
-                     | (0u << 24) | (1u << 25);
+                     | ((g_endian & 1u) << 24) | (1u << 25);
 
-    /* 5 字节地址：BASE 在前（LSB 先发），PREFIX 在后 */
-    NRF_RADIO->BASE0 = ADDR_BASE;
-    NRF_RADIO->PREFIX0 = (ADDR_PREFIX << 0);
+    /* 5 字节地址：运行时用 g_addr_var 扫 4 种排列 */
+    {
+        uint32_t base, prefix;
+        switch (g_addr_var & 3u) {
+        case 0:   /* prefix=a0, base=a1..a4 */
+            prefix = s_addr[0];
+            base = (uint32_t)s_addr[1] | ((uint32_t)s_addr[2] << 8)
+                 | ((uint32_t)s_addr[3] << 16) | ((uint32_t)s_addr[4] << 24);
+            break;
+        case 1:   /* prefix=a4, base=a0..a3 */
+            prefix = s_addr[4];
+            base = (uint32_t)s_addr[0] | ((uint32_t)s_addr[1] << 8)
+                 | ((uint32_t)s_addr[2] << 16) | ((uint32_t)s_addr[3] << 24);
+            break;
+        case 2:   /* prefix=a0, base=a4..a1（nRF24：最后写入的字节最先上天） */
+            prefix = s_addr[0];
+            base = (uint32_t)s_addr[4] | ((uint32_t)s_addr[3] << 8)
+                 | ((uint32_t)s_addr[2] << 16) | ((uint32_t)s_addr[1] << 24);
+            break;
+        default:  /* prefix=a4, base=a3..a0 */
+            prefix = s_addr[4];
+            base = (uint32_t)s_addr[3] | ((uint32_t)s_addr[2] << 8)
+                 | ((uint32_t)s_addr[1] << 16) | ((uint32_t)s_addr[0] << 24);
+            break;
+        }
+        NRF_RADIO->BASE0 = base;
+        NRF_RADIO->PREFIX0 = (prefix << 0);
+    }
     NRF_RADIO->TXADDRESS = 0;
 
     /* CRC16：poly 0x1021, init 0xFFFF，地址也参与 */

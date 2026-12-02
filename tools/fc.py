@@ -227,6 +227,7 @@ VARS = {
     "battdelay":("g_batt_land_delay_ms", "u32"),
     "battramp":("g_batt_land_ramp_ms",  "u32"),
     "batthold":("g_batt_land_hold_ms",  "u32"),
+    "imount":  ("g_imu_mount",    "u32"),
 }
 
 def addr_of(syms, key):

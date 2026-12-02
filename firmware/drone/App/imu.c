@@ -95,6 +95,14 @@ void imu_calibrate(int samples)
 volatile uint32_t g_imu_fail = 0;      /* 连续读取失败次数（诊断用） */
 volatile uint8_t  g_imu_raw[14];       /* 最近一次读到的 14 字节原始数据（调试用） */
 
+/* 安装方向（SWD 可改，改完断电重启）：
+ *   0 = 芯片朝上，X 朝机头（默认）
+ *   1 = 绕 X 翻转：芯片朝下，X 仍朝机头
+ *   2 = 绕 Y 翻转：芯片朝下，Y 仍朝左
+ *   3 = 绕 Z 转 180°：芯片朝上，X 朝机尾
+ */
+volatile uint32_t g_imu_mount = 1;
+
 void imu_update(float dt)
 {
     if (!s_imu.ok) {
@@ -126,10 +134,33 @@ void imu_update(float dt)
     float ax = (float)be16(&buf[0]) * ACCEL_SCALE;
     float ay = (float)be16(&buf[2]) * ACCEL_SCALE;
     float az = (float)be16(&buf[4]) * ACCEL_SCALE;
-    float temp = (float)be16(&buf[6]) / 333.87f + 21.0f;
+    float temp;
+    if (s_imu.addr == 0x68) {
+        temp = (float)be16(&buf[6]) / 340.0f + 36.53f;   /* MPU6050 */
+    } else {
+        temp = (float)be16(&buf[6]) / 333.87f + 21.0f;  /* MPU9250 */
+    }
     float gx = (float)be16(&buf[8])  * GYRO_SCALE - s_gx_bias;
     float gy = (float)be16(&buf[10]) * GYRO_SCALE - s_gy_bias;
     float gz = (float)be16(&buf[12]) * GYRO_SCALE - s_gz_bias;
+
+    /* 安装方向补偿（先扣零偏，再转到机体系） */
+    switch (g_imu_mount & 3u) {
+    case 1:   /* 绕 X 翻转：Y/Z 反 */
+        ay = -ay; az = -az;
+        gy = -gy; gz = -gz;
+        break;
+    case 2:   /* 绕 Y 翻转：X/Z 反 */
+        ax = -ax; az = -az;
+        gx = -gx; gz = -gz;
+        break;
+    case 3:   /* 绕 Z 转 180°：X/Y 反 */
+        ax = -ax; ay = -ay;
+        gx = -gx; gy = -gy;
+        break;
+    default:
+        break;
+    }
 
     s_imu.ax = ax;
     s_imu.ay = ay;
