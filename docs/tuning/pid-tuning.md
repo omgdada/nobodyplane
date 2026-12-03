@@ -96,6 +96,32 @@ python tools\pid_step.py --mode rate --kp 0.0150   # 过冲 50%，再大就发�
 > **模拟器的参数不能直接搬到真机。** 惯量、电机响应、传感器延迟、桨的差异全都不一样。
 > 模拟器给你的只是"顺序手感"和一个上限参考。真机从模拟值的 **50%~70%** 起步。
 
+### 硬件阶跃工具（`pid_step_hw.py`）
+
+台架 PID 用 SWD 注入 `fc_sp_roll`，但手柄会 100 Hz 发 RC 帧，直接写会在 10 ms 内被覆盖。
+脚本现在会：
+
+1. 置 `g_rc_stick_override=1` / `g_rc_arm_override=1`：忽略手柄杆量和 `F_ARM=0`；
+2. 设 `fc_sp_thr=1000`、roll/pitch/yaw=0，自动解锁；
+3. 阶跃结束后清 override 并上锁。
+
+手柄的 **E-stop（左摇杆按下）仍然有效**：收到 `F_ESTOP` 会清 override、立即停桨。
+
+```powershell
+# 电池必须 >=3.9V（带桨会掉压；3.4V 会触发低压保护，数据不可信）
+python tools\fc.py stab 0
+python tools\fc.py maxout 200
+python tools\fc.py kp 2
+python tools\fc.py ki 0
+python tools\fc.py kd 0
+python tools\fc.py idle 160
+
+python tools\pid_step_hw.py --stick 100 --seconds 3 --csv step_kp2.csv
+```
+
+> 这些参数写在 RAM，**换电池/断电后会恢复 flash 里的保存值**，测试前要重新设。  
+> 台架必须固定；桨装好时人不要靠近，手放在左摇杆 E-stop 上。
+
 ### 准备
 
 1. 绑在试飞架/或用绳拴住，留 1 米余量。

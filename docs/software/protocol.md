@@ -12,6 +12,9 @@
 OLED 显示 ◄──[TLM 帧 16B]── nRF24L01 ══2.4G══► nRF51822 ◄──[UART 帧]──┘
 ```
 
+> 当前飞行控制走**有线 USART1**（同一 16 字节 RC 帧，100 Hz）；上面的 nRF24
+> 链路是目标架构，手柄 U1 `VDD_PA` 修好后可无缝切换。
+
 1. **RC 帧**：手柄 → 机体的控制包，16 字节，直接作为 nRF24L01 的 payload。
 2. **TLM 帧**：机体 → 手柄的回传包，16 字节。
 3. **UART 帧**：nRF51822 ↔ STM32F411 之间的本地帧（带帧头/长度/校验），把上面的 16 字节包封起来。
@@ -38,7 +41,7 @@ OLED 显示 ◄──[TLM 帧 16B]── nRF24L01 ══2.4G══► nRF51822 �
 
 | 位 | 名称 | 含义 |
 |---|---|---|
-| 0 | `ARM` | 1 = 请求解锁（需油门最低并持续 1s） |
+| 0 | `ARM` | 1 = 请求解锁（手柄 `KEY_L`+`KEY_R` 同按 3 s 锁存；飞控再校验油门 ≤1060、摇杆中位、电池非 CRIT） |
 | 1 | `TAKEOFF` | 1 = 一键起飞（缓升至定高） |
 | 2 | `LAND` | 1 = 一键降落 |
 | 3 | `ESTOP` | 1 = 紧急停桨（最高优先级，立即断电机） |
@@ -61,7 +64,7 @@ OLED 显示 ◄──[TLM 帧 16B]── nRF24L01 ══2.4G══► nRF51822 �
 | 4–5 | `roll_d10` | i16 | 横滚角 ×10（度，如 123 = 12.3°） |
 | 6–7 | `pitch_d10` | i16 | 俯仰角 ×10 |
 | 8–9 | `yawrate` | i16 | 偏航角速度 °/s |
-| 10 | `state` | u8 | 0 BOOT / 1 DISARMED / 2 ARMED / 3 FLYING / 4 FAILSAFE / 5 FAULT |
+| 10 | `state` | u8 | 当前固件实际使用：**1=DISARMED、2=ARMED、4=FAILSAFE**；0 BOOT / 3 FLYING / 5 FAULT 为预留 |
 | 11 | `health` | u8 | bit0 IMU_OK, bit1 RADIO_OK, bit2 LOWBAT, bit3 MOTOR_OK, bit4 已校准 |
 | 12 | `thr_out` | u8 | 实际输出油门百分比 0–100 |
 | 13 | `link_q` | u8 | 链路质量 0–100（由丢包率换算） |

@@ -20,7 +20,13 @@ static int      s_lost = 0;
 static uint32_t s_last_ms = 0;
 static int      s_need_rearm = 0;   /* 失控后必须重新拨一次才允许解锁 */
 static int      s_active = 0;
-static int      s_arm_override = 0;
+
+/* SWD bench overrides (used by tools/pid_step_hw.py):
+ *   g_rc_arm_override   = 1 -> ignore F_ARM=0 from the handset
+ *   g_rc_stick_override = 1 -> keep fc_sp_* written over SWD; ignore stick fields
+ * F_ESTOP is still processed first and clears both flags. */
+volatile uint32_t g_rc_arm_override   = 0;
+volatile uint32_t g_rc_stick_override = 0;
 
 /* ---------------- SWD 可读的调试锚点 ---------------- */
 volatile uint32_t g_rc_frames   = 0;
@@ -74,8 +80,12 @@ static void apply_frame(const uint8_t *f)
     g_rc_pitch = pitch;
     g_rc_yaw   = yaw;
 
-    /* 急停（F_ESTOP）最高优先级：立即停桨，不看油门和 arm 位 */
+    /* 急停（F_ESTOP）最高优先级：立即停桨，不看油门和 arm 位。
+     * 同时清掉台架 override，避免松手后下一帧又被自动解锁。 */
     if (flags & F_ESTOP) {
+        g_rc_arm_override = 0;
+        g_rc_stick_override = 0;
+        s_need_rearm = 1;
         fc_arm(0);
         motor_stop_all();
         for (int i = 0; i < 4; i++) {
@@ -84,13 +94,13 @@ static void apply_frame(const uint8_t *f)
         return;
     }
 
-    int armed = ((flags & F_ARM) != 0) || s_arm_override;
+    int armed = ((flags & F_ARM) != 0) || g_rc_arm_override;
 
     /* 2026-11-27：手柄改成"组合键锁存解锁"后，F_ARM 会一直为 1。
      * 危险场景：空中链路丢 200ms → 本机失控停桨上锁；链路一恢复 F_ARM 仍是 1
      * → 会**自己重新解锁**。所以这里要求：失控过一次之后，必须先看到 F_ARM=0
      * （飞行员主动上锁），再看到 F_ARM=1，才允许重新解锁。 */
-    if (s_need_rearm) {
+    if (s_need_rearm && !g_rc_arm_override) {
         if ((flags & F_ARM) == 0) {
             s_need_rearm = 0;          /* 已经回到"上锁"状态，允许下次解锁 */
         } else {
@@ -98,14 +108,17 @@ static void apply_frame(const uint8_t *f)
         }
     }
 
-    /* 帧里的摇杆量直接作为飞控设定值，由 fc_step() 做 PID + 混控 + 输出 */
-    if (thr < 1000) thr = 1000;
-    if (thr > 2000) thr = 2000;
+    /* 帧里的摇杆量直接作为飞控设定值，由 fc_step() 做 PID + 混控 + 输出。
+     * 台架 PID 阶跃时 g_rc_stick_override=1，fc_sp_* 由 SWD 写入，不被覆盖。 */
+    if (!g_rc_stick_override) {
+        if (thr < 1000) thr = 1000;
+        if (thr > 2000) thr = 2000;
 
-    fc_sp_thr   = (int32_t)thr;
-    fc_sp_yaw   = yaw;
-    fc_sp_pitch = pitch;
-    fc_sp_roll  = roll;
+        fc_sp_thr   = (int32_t)thr;
+        fc_sp_yaw   = yaw;
+        fc_sp_pitch = pitch;
+        fc_sp_roll  = roll;
+    }
 
     if (!armed) {
         fc_arm(0);
@@ -197,7 +210,7 @@ int rc_rx_active(void)
 
 void rc_arm_override(int on)
 {
-    s_arm_override = on ? 1 : 0;
+    g_rc_arm_override = on ? 1 : 0;
 }
 
 void rc_rx_print_stats(void)
@@ -211,5 +224,5 @@ void rc_rx_print_stats(void)
     log_printf("    M1=%lu M2=%lu M3=%lu M4=%lu (arm_override=%d)\r\n",
                (unsigned long)g_rc_motors[0], (unsigned long)g_rc_motors[1],
                (unsigned long)g_rc_motors[2], (unsigned long)g_rc_motors[3],
-               s_arm_override);
+               g_rc_arm_override);
 }

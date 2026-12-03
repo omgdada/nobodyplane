@@ -8,7 +8,7 @@
 ## 1. 结构
 
 ```
-主循环（main.c）
+FreeRTOS `ctl` 任务（App/app_tasks.c，TIM3 通知）
    └─ 每 1ms 调一次 fc_step()
         ├─ 取角速度（真实 IMU 或「模拟信号源」）
         ├─ 3 轴独立角速度环 PID
@@ -337,7 +337,8 @@ python tools\fc.py thrbench 0        # 恢复由手柄控制
 ### 4.7 看门狗
 
 `fc_arm(1)` 首次解锁时启动 IWDG：LSI/64 ≈ 500Hz，重装 1000 → **2 秒超时**。
-主循环每次迭代执行 `wdg_kick()`。
+FreeRTOS 下不再由控制环直接喂狗：`mon` 任务每秒检查 `ctl/rc/imu/batt/tlm/led`
+六个心跳，全部推进才执行 `wdg_kick()`；任一任务卡死就停喂，约 2 秒后复位整机。
 
 > 注意：一旦启动无法关闭（除非复位）。用调试器长时间 halt 超过 2 秒会被复位。
 

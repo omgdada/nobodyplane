@@ -14,6 +14,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/* H/D battery voltages are sampled once per second. Drawing them at 10 Hz
+ * made the last digit flicker; sticks/keys still redraw at 10 Hz. */
+static uint32_t s_hmv = 0;
+static uint32_t s_dmv = 0;
+static int      s_dvalid = 0;
+
 /* ---------------------------------------------------------------- 显示 */
 
 /* 手柄电量图标：24x9 外框 + 正极，内部按 3.2V..4.2V 填充。
@@ -122,8 +128,8 @@ static void draw_flight(uint32_t now)
     }
 
     {
-        uint32_t hmv = g_batt_mv_sim ? g_batt_mv_sim : stick_battery_mv();
-        uint32_t dmv = g_drone_valid ? g_drone_mv : 0;
+        uint32_t hmv = s_hmv;
+        uint32_t dmv = s_dvalid ? s_dmv : 0;
 
         if (hmv > 2000u && hmv < 6000u) {
             snprintf(buf, sizeof(buf), "H%lu.%02luV",
@@ -135,7 +141,7 @@ static void draw_flight(uint32_t now)
         oled_str(0, 48, buf);
         draw_battery_icon(38, 48, 18, 8, hmv, now);
 
-        if (g_drone_valid) {
+        if (s_dvalid) {
             snprintf(buf, sizeof(buf), "D%lu.%02luV",
                      (unsigned long)(dmv / 1000), (unsigned long)((dmv % 1000) / 10));
         } else {
@@ -146,7 +152,7 @@ static void draw_flight(uint32_t now)
     }
 
     /* 第 56 行：链路状态（按键状态只放在 DEBUG 页，飞行页不显示） */
-    if (g_drone_valid) {
+    if (s_dvalid) {
         oled_str(0, 56, "LINK OK");
     } else {
         oled_str(0, 56, "LINK --");
@@ -208,13 +214,13 @@ static void draw_batt_row(int y, char label, uint32_t mv, int valid, uint32_t no
 
 static void draw_battery_page(uint32_t now)
 {
-    uint32_t hmv = g_batt_mv_sim ? g_batt_mv_sim : stick_battery_mv();
+    uint32_t hmv = s_hmv;
     int hvalid = (hmv > 2000u && hmv < 6000u);
 
     draw_header("BATTERY");
 
     draw_batt_row(12, 'H', hmv, hvalid, now);
-    draw_batt_row(24, 'D', g_drone_mv, (int)g_drone_valid, now);
+    draw_batt_row(24, 'D', s_dmv, s_dvalid, now);
 
     oled_str(0, 40, "LOW 3.50 CRIT 3.30");
     oled_str(0, 50, "H=HAND D=DRONE");
@@ -320,9 +326,22 @@ void ui_task(void *arg)
     (void)arg;
 
     TickType_t last = xTaskGetTickCount();
+    uint32_t batt_last = 0;
+    int      batt_init = 0;
 
     for (;;) {
-        draw(millis());
+        uint32_t now = millis();
+
+        /* Sample the two battery voltages at 1 Hz, not at the 10 Hz UI rate. */
+        if (!batt_init || (uint32_t)(now - batt_last) >= 1000u) {
+            batt_init = 1;
+            batt_last = now;
+            s_hmv = g_batt_mv_sim ? g_batt_mv_sim : stick_battery_mv();
+            s_dmv = g_drone_mv;
+            s_dvalid = (int)g_drone_valid;
+        }
+
+        draw(now);
         oled_flush();
         g_hb_ui++;
         vTaskDelayUntil(&last, pdMS_TO_TICKS(100));

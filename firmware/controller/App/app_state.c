@@ -22,3 +22,4 @@ volatile uint32_t g_page_switches = 0;
 
 volatile uint32_t g_nrf_config = 0;
 volatile uint32_t g_reset_cause = 0;
+volatile uint32_t g_stack_min[7] = {0};

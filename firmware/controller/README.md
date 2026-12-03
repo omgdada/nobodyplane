@@ -31,9 +31,11 @@ cd firmware\controller
 | `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印调试行 |
 
 `millis()` = `xTaskGetTickCount()`；调度器启动前 `delay_ms()` 用 DWT。  
+H/D 电压在 OLED 上每秒刷新一次（摇杆/按键仍 10 Hz）。  
 **IWDG** 在首次解锁时启动（2 s），`mon` 每秒仅在 6 个心跳都变化时喂狗；
 台架调试可在解锁前用 SWD 把 `g_wdg_enable` 写 0。复位原因在 `g_reset_cause`
-（1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG），启动日志也会打印。详细说明见
+（1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG），启动日志也会打印。  
+栈余量实测（最小剩余，字）：in 156 / rc 148 / tlm **82** / ui 114 / led 102 / mon 114 / log 94；最小 328 B（tlm）。详细说明见
 `docs/software/freertos.md` §10。
 
 ## 2. 烧录

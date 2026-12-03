@@ -42,7 +42,7 @@ CH340 插电脑 → 设备管理器看是 COM几 → 波特率 115200
 
 ### 3.1 地面站用的文本流（20 Hz）
 
-固件 20 Hz 输出一行（`firmware/drone/Core/main.c` 的 `gcs_tick`）：
+固件 20 Hz 输出一行（`firmware/drone/App/app_tasks.c` 的 `tlm` 任务调用 `gcs_tick`）：
 
 ```
 $D1,thr,state,roll,pitch,gx,gy,gz,pid_r,pid_p,pid_y,m1,m2,m3,m4,batt_mv,loops
@@ -58,7 +58,7 @@ $D1,thr,state,roll,pitch,gx,gy,gz,pid_r,pid_p,pid_y,m1,m2,m3,m4,batt_mv,loops
 | 8~10 | `pid_r` / `pid_p` / `pid_y` | PID 输出 |
 | 11~14 | `m1`~`m4` | 四路输出（‰） |
 | 15 | `batt_mv` | 电池电压（mV，无效时 0） |
-| 16 | `loops` | 主循环计数（变小 = 板子复位过） |
+| 16 | `loops` | 控制环计数（变小 = 板子复位过） |
 
 > **为什么单独一条流**：人看的日志（每 5 秒）和机器解析的流分开，互不干扰。
 > 20 Hz × 约 80 字节 ≈ 1.6 kB/s，占 115200 的 14%，不影响 RC 链路。

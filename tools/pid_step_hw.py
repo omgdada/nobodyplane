@@ -40,7 +40,9 @@ def main():
     args = ap.parse_args()
 
     syms = fc.load_symbols(fc.ELF)
-    need = ["g_fc_state", "fc_sp_thr", "fc_sp_roll", "fc_sp_pitch",
+    need = ["g_fc_state", "g_fc_arm_req", "g_rc_arm_override",
+            "g_rc_stick_override", "fc_sp_thr", "fc_sp_yaw",
+            "fc_sp_pitch", "fc_sp_roll",
             "g_gyro_used", "g_rate_sp", "g_pid_out", "g_motor_out"]
     for n in need:
         if n not in syms:
@@ -63,15 +65,30 @@ def main():
         def wr(a, v):
             t.write_memory(a, v & 0xFFFFFFFF)
 
-        state = rd(syms["g_fc_state"])
-        thr = rd(syms["fc_sp_thr"])
-        if state != 1:
-            raise SystemExit("FC not armed (state=%d); run: python tools\\fc.py arm" % state)
-        if thr > 1060:
-            raise SystemExit("throttle setpoint not low (thr=%d)" % thr)
+        def wr_sym(name, v):
+            wr(syms[name], v)
 
         rows = []
         try:
+            # Bench mode: the handset keeps sending frames, but ignore its
+            # stick/arm fields so the SWD step is not overwritten every 10 ms.
+            # F_ESTOP is handled first by rc_rx.c and clears both flags.
+            wr_sym("fc_sp_thr", 1000)
+            wr_sym("fc_sp_yaw", 0)
+            wr_sym("fc_sp_pitch", 0)
+            wr_sym("fc_sp_roll", 0)
+            wr_sym("g_rc_stick_override", 1)
+            wr_sym("g_rc_arm_override", 1)
+            wr_sym("g_fc_arm_req", 1)
+            time.sleep(0.4)
+
+            state = rd(syms["g_fc_state"])
+            thr = rd(syms["fc_sp_thr"])
+            if state != 1:
+                raise SystemExit("FC not armed (state=%d, thr=%d)" % (state, thr))
+            if thr > 1060:
+                raise SystemExit("throttle setpoint not low (thr=%d)" % thr)
+
             wr(sp_addr, 0)
             time.sleep(0.5)
 
@@ -89,6 +106,10 @@ def main():
                 if now >= stop_at:
                     break
 
+                if rd(syms["g_fc_state"]) != 1:
+                    print("FC disarmed during test (E-stop?); stopping")
+                    break
+
                 g = struct.unpack("<iii", bytes(t.read_memory_block8(syms["g_gyro_used"], 12)))
                 sp = struct.unpack("<iii", bytes(t.read_memory_block8(syms["g_rate_sp"], 12)))
                 p = struct.unpack("<iii", bytes(t.read_memory_block8(syms["g_pid_out"], 12)))
@@ -98,7 +119,14 @@ def main():
                 print("%5.2f %6d %5d %5d  %4d %4d %4d %4d" % row)
                 time.sleep(1.0 / args.rate)
         finally:
-            wr(sp_addr, 0)
+            # Always leave the drone disarmed and return the handset to normal.
+            try:
+                wr(sp_addr, 0)
+                wr_sym("g_rc_stick_override", 0)
+                wr_sym("g_rc_arm_override", 0)
+                wr_sym("g_fc_arm_req", 2)
+            except Exception:
+                pass
 
         if args.csv:
             with open(args.csv, "w", newline="") as f:
@@ -107,7 +135,7 @@ def main():
                     f.write("%.3f,%d,%d,%d,%d,%d,%d,%d\n" % r)
             print("csv ->", args.csv)
 
-        print("stick returned to 0; FC still armed -- disarm with: python tools\\fc.py disarm")
+        print("disarmed; overrides cleared")
 
 
 if __name__ == "__main__":

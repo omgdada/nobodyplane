@@ -59,6 +59,13 @@ int rc_rx_lost(void);
 /* 地面调试：强制解锁，忽略手柄的 F_ARM 位 */
 void rc_arm_override(int on);
 
+/* SWD bench overrides (pid_step_hw.py):
+ *   g_rc_arm_override   = 1 -> ignore F_ARM=0
+ *   g_rc_stick_override = 1 -> keep fc_sp_* from SWD; ignore stick fields
+ * F_ESTOP clears both. */
+extern volatile uint32_t g_rc_arm_override;
+extern volatile uint32_t g_rc_stick_override;
+
 /* 打印一行统计（供串口 "rc" 命令用） */
 void rc_rx_print_stats(void);
 

@@ -103,7 +103,7 @@ python -m pyocd cmd -t nrf51822 -c "read32 0x20000000 16"
 CRC 错、长度错、电压不在 2500–4500mV 的帧都丢弃并计数。
 
 接收用 **USART2 RX 中断 + 128 字节环形缓冲**，`batt_tick()` 只负责从缓冲里取字节解析。
-不能再在主循环里轮询：1kHz 主循环 vs 115200 下 87µs/字节，实测 5 秒会 ORE 丢 10 次。
+当前由 FreeRTOS `batt` 任务 1 kHz 调用，不再占用控制环（历史原因见下方：主循环轮询会 ORE 丢字节）。
 
 ### 3.2 滤波与超时
 
@@ -328,6 +328,7 @@ H3.90V [图标]   D3.97V [图标]
 ```
 
 - 图标按 **3.2V–4.2V** 映射填充；低于 **3.5V** 时填充每 400ms 闪烁。
+- H/D 电压在 `ui` 任务里 **1 Hz 采样**，画面仍 10 Hz 刷新，避免电压末位闪烁。
 - `D--.-V` = 没收到机体 TLM（回传线没接 / 机体没上电）。
 - `H--.-V` = 手柄电池没接 / SW1 不在 BAT 档（ADC < 2.0V）。
 
@@ -353,7 +354,7 @@ App/tlm.c 解析 vbat_mv/state/health -> draw() 显示 D
 | `firmware/drone/App/tlm.c` | 10Hz 组 TLM 帧，包 UART 帧后从 USART1 TX 发出 |
 | `firmware/controller/Core/uart.c` | USART1 RX 中断 + 256B 环形缓冲 |
 | `firmware/controller/App/tlm.c` | 分帧、CRC8/CRC16 校验、1s 超时 |
-| `firmware/controller/Core/main.c` | `draw_battery_icon()` + H/D 排版 |
+| `firmware/controller/App/ui.c` | `draw_battery_icon()` + H/D 排版 |
 
 ### 8.3 台架模拟
 

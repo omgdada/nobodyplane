@@ -149,7 +149,7 @@
 | 8-9 | 2 | `roll` | -500..500 | 横滚 |
 | 10 | 1 | `flags` | 位域 | 见下表 |
 | 11 | 1 | `aux` | — | 预留 |
-| 12 | 1 | `vbat10` | — | 电池电压 ×10（12 = 1.2V/格？实际为 0.1V 单位） |
+| 12 | 1 | `vbat10` | — | 电池电压 /100（40 = 4.0 V） |
 | 13 | 1 | `rsv` | — | 预留 |
 | 14-15 | 2 | `crc16` | — | 覆盖 0..13 字节 |
 
@@ -195,37 +195,41 @@ R+123 P-045 Y+000 T+1500 bat=3980mV key L0R0S0S0
 | 文件 | 作用 |
 |---|---|
 | `firmware/controller/App/rc.c` | `rc_build()` 组帧 + `rc_crc16()` |
-| `firmware/controller/Core/main.c` | 10ms 周期里组帧并发送 |
-| `firmware/controller/Core/uart.c` | USART1，PA9/PA10，115200 |
+| `firmware/controller/App/rc_tx.c` | FreeRTOS `rc` 任务：每 10 ms 组帧，**先写 USART1，再发 nRF24** |
+| `firmware/controller/App/app_tasks.c` | 创建 `rc` 任务（优先级 6，1 kHz 轮询） |
+| `firmware/controller/Core/uart.c` | USART1，PA9/PA10，115200；512 B TX 环形缓冲 |
 
 ### 5.2 发送逻辑
 
 ```c
-/* 每 10ms 一次（100Hz） */
+/* 每 10ms 一次（100Hz），由 FreeRTOS rc 任务执行 */
 rc_build(frame, seq++, thr, yaw, pitch, roll, flags, vbat10);
-nrf_send(frame, RC_LEN);              /* ① 无线 */
-for (i = 0; i < RC_LEN; i++)
-    uart_write_byte(frame[i]);        /* ② 有线（本次新增） */
+uart_write_buf(frame, RC_LEN);        /* ① 有线：控制链路优先 */
+nrf_send(frame, RC_LEN);              /* ② 无线：最多阻塞约 2ms */
 ```
+
+> 顺序很重要：nRF24 等 TX_DS 最多约 2 ms，不能让无线拖慢有线控制帧。
 
 ### 5.3 三种模式对串口的影响
 
 | 模式 | 屏幕显示 | nRF | 串口 |
 |---|---|---|---|
-| **M0**（默认） | `NBPL v0.3` | 100Hz 发帧 | 100Hz 发帧 + 500ms 日志 |
-| **M1** | `M1 CE 1Hz` | CE 1Hz 方波，**不发帧** | 只有日志 |
-| **M2** | `M2 RF FULL` | 尽可能快地连续发 | 跟着连续发（数据量很大） |
+| **M0**（默认） | 正常 | 100 Hz 发帧 | 100 Hz 发帧 + 约 2 Hz 日志 |
+| **M1** | `M1 CE 1Hz` | CE 1 Hz 方波，**不发帧** | 只有日志 |
+| **M2** | `M2 RF FULL` | 1 kHz 连续发固定帧 | 1 kHz 连续发（数据量很大） |
+| **M3** | `M3 RX` | 接收模式，统计收包 | 诊断日志 |
 
-> 上电后自动走 M0（0~10s）→ M1（10~60s）→ M2（60s 以后）。
-> **做有线联调时，请确保手柄停在 M0**，或者接受 M1 期间没有数据。
+> 上电默认 M0；诊断模式由 SWD/命令设置，不再按上电时间自动切换（旧版 60 秒后自动切换会让摇杆数据停止更新，见 `debug-log.md` #29）。
 
-### 5.4 当前状态（2026-11-27 更新）
+### 5.4 当前状态（2026-12-03）
 
-**手柄固件已经烧录新版本**（含"帧同时走串口"），并且去掉了"上电 60 秒后自动切诊断模式"
-（那会让摇杆数据停止更新，见 `debug-log.md` #29）。
+**有线链路已实测打通**：
 
-现在手柄的串口**一直在发 16 字节二进制帧**（100 Hz）。剩下的唯一阻塞是
-**机体 P1 pin6 还没有接上手柄 TX**，所以机体侧 `g_rc_frames` 一直是 0。
+- 手柄 `rc` 任务稳定 **100.1 帧/秒**，`g_tx_bytes ≈ 1600 B/s`，0 丢帧；
+- 机体 `rc` 任务 1 kHz 排空 USART1，`g_rc_frames ≈ 99.5 帧/秒`，CRC 错约 0.2/秒；
+- 下行 TLM 10 Hz 正常，手柄 `g_rx_bytes ≈ 1200 B/s`；
+- 2026-12-02 曾出现“IMU 一动就 0 字节”，根因是 `i2c1_init()` 误清 PB3 的 MODER，
+  与接线无关，见 `debug-log.md` #56。
 
 ---
 
@@ -237,8 +241,8 @@ for (i = 0; i < RC_LEN; i++)
 |---|---|
 | `firmware/drone/App/rc_rx.c` | 帧解析状态机 + 混控 + 失效保护 |
 | `firmware/drone/App/rc_rx.h` | 接口与 flags 定义 |
-| `firmware/drone/Core/main.c` | 主循环里调用 `rc_rx_byte()` / `rc_rx_tick()` |
-| `firmware/drone/Core/uart.c` | USART1，PA15/PB3，115200 |
+| `firmware/drone/App/app_tasks.c` | `rc` 任务 1 kHz 从 UART 环形缓冲取字节，调 `rc_rx_byte()` / `rc_rx_tick()` |
+| `firmware/drone/Core/uart.c` | USART1，PA15/PB3，115200；RX 中断 + 环形缓冲 |
 
 ### 6.2 解析流程
 
@@ -327,7 +331,7 @@ python -m pyocd cmd -t stm32f103rc -f 100k -u <SN> --connect attach \
 
 | 变量 | 含义 | 正常值 |
 |---|---|---|
-| `g_stage` | 启动阶段 | **6** = 已进主循环 |
+| `g_stage` | 启动阶段 | **6** = 外设初始化完成，已启动 FreeRTOS 调度器 |
 | `g_uart_rx_bytes` | USART1 收到的**总**字节数（含 RC 帧） | 每秒涨 **~1600**（100 帧 × 16 B） |
 | `g_uart_err` | 帧错误/噪声字节数 | 0；若一直涨=波特率或干扰 |
 | `g_rc_frames` | 通过 CRC 的帧数 | 每秒涨 **~100** |
@@ -449,11 +453,12 @@ nRF51822 桥（USART2），**上层一行不用改**。
 
 ```
 firmware/controller/App/rc.c            组帧 + CRC
-firmware/controller/Core/main.c         100Hz 发送循环
+firmware/controller/App/rc_tx.c         FreeRTOS rc 任务：100Hz 组帧 + 发送
+firmware/controller/App/app_tasks.c     任务创建/优先级
 firmware/controller/Core/uart.c         USART1 (PA9/PA10)
 firmware/drone/App/rc_rx.c              解析 + 混控 + 失效保护
 firmware/drone/App/rc_rx.h              接口与 flags
-firmware/drone/Core/main.c              主循环调用点
+firmware/drone/App/app_tasks.c          rc 任务调用点
 firmware/drone/Core/uart.c              USART1 (PA15/PB3)
 docs/software/protocol.md                        协议原始定义
 docs/log/debug-log.md                       调试记录（含射频部分的完整排查）

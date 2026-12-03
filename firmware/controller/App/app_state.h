@@ -39,4 +39,8 @@ extern volatile uint32_t g_nrf_config;
 /* Last reset cause: 1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG. */
 extern volatile uint32_t g_reset_cause;
 
+/* Minimum free stack in words: 0=input, 1=rc, 2=tlm, 3=ui,
+ * 4=led, 5=mon, 6=log. Updated by mon_task once per second. */
+extern volatile uint32_t g_stack_min[7];
+
 #endif /* APP_STATE_H */

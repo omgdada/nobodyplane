@@ -135,7 +135,7 @@ IMU 接口页、电源页的电路设计。
 | 板 | 组成 | 功能 |
 |---|---|---|
 | **手柄 UIB** | STM32F103C8T6 + nRF24L01 + RFX2401C + OLED + 4×ADC + 按键 + 蜂鸣器 | 采集 4 轴摇杆与 4 个按键，打包 16 字节 RC 帧，100 Hz 无线发送；显示本地状态 |
-| **机体 MCB** | STM32F411CE + 4×NMOS 电机驱动 + MPU9250 + BMP280 + 5 LED + USB | 1 kHz 飞控主循环：收帧 → 校验 → 姿态解算 → 串级 PID → X 混控 → 4 路 PWM；安全状态机、失控保护、看门狗、LED 状态 |
+| **机体 MCB** | STM32F411CE + 4×NMOS 电机驱动 + MPU9250 + BMP280 + 5 LED + USB | 1 kHz 飞控控制环：收帧 → 校验 → 姿态解算 → 串级 PID → X 混控 → 4 路 PWM；安全状态机、失控保护、看门狗、LED 状态 |
 | **机体 RFB** | nRF51822 + RFX2401C + 巴伦 + 带通 + 天线 | nRF24L01 兼容模式收包；透传给 MCB；测电池电压；控制功放收发切换；**提供 MCB 的复位与电源时序** |
 
 ### 2.3 重要电气性能指标
@@ -372,10 +372,10 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 | 上电复位 (POR) | 电源上电 | `g_reset_cause = 1` |
 | NRST 引脚复位 | nRF51822 P0.03 拉低 / 外部 EMI | `g_reset_cause = 2` |
 | 欠压复位 (BOR) | 电池电压跌落 | `g_reset_cause = 3` |
-| 看门狗复位 (IWDG) | 主循环卡死 > 2 s | `g_reset_cause = 4` |
+| 看门狗复位 (IWDG) | 任务卡死/心跳停止 > 2 s | `g_reset_cause = 4` |
 | 软件复位 | `NVIC_SystemReset()` | `g_reset_cause = 5` |
 
-> 固件启动时会把 `RCC->CSR` 的复位标志清掉（`led_status_init` 写 RMVF），
+> 固件启动时会把 `RCC->CSR` 的复位标志清掉（`status_init` 写 RMVF），
 > **因此查复位原因必须读 `g_reset_cause`，不能读 `RCC->CSR`**。
 
 **BOOT0**：STM32F411 的 pin44（BOOT0）由 nRF51822 的 P0.09 驱动，
@@ -528,23 +528,28 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 g_stage=1  clock_init()        ← 96 MHz PLL，Flash 3 WS
 g_stage=2  uart_init()         ← USART1 115200
 g_stage=3  led_init()          ← 5 颗 LED 全灭（DS2 高灭，其余低灭）
-g_stage=4  systick_init()      ← 1 ms tick
+g_stage=4  （保留；SysTick 由 FreeRTOS 配置）
 g_stage=5  motor_init()        ← PWM 初始化 + 4 路全停
            fc_init()           ← 飞控初始化（解锁检查参数、混控表）
-           usb_init()          ← USB CDC
-           led_status_init()   ← 自检 + 读并保存 g_reset_cause
+           batt_init() / tlm_init()
+           cfg_load()          ← 从 Flash 第 3 扇区恢复 trim/idle/PID/保护参数
+           status_init()       ← 自检 + 读并保存 g_reset_cause
 g_stage=6  i2c 扫描 (PB8/9, PB6/7, PB4/5)
            imu_init() → 成功则 imu_calibrate(300) 零偏校准
-           ───── 主循环 ─────
-           usb_poll / selftest_tick / motor_tick
-           每 10 ms   imu_update(0.01)
-           每 200 ms  打印 IMU
-           每 1 ms    fc_step()   ← 1 kHz 飞控核心
-           wdg_kick()           ← 解锁后每 1 ms 喂狗
-           led_status_tick(now)
-           每 5 s    print_status()
-           串口字节 → rc_rx_byte() 解析 RC 帧，其余进命令行
+           app_tasks_start()   ← 创建 7 个任务并启动调度器，不返回
 ```
+
+调度器启动后的周期工作（细节见 `docs/software/freertos.md`）：
+
+| 任务 | 周期 | 工作 |
+|---|---|---|
+| `ctl` | 1 kHz（TIM3 通知） | `fc_step()`、`motor_tick()`、定时停机 |
+| `rc` | 1 kHz 轮询 | USART1 字节 → `rc_rx_byte()` + CLI；`rc_rx_tick()` |
+| `imu` | 100 Hz | `imu_update(0.01)`（软件 I2C PB4/PB5） |
+| `batt` | 1 kHz 轮询 | `batt_tick()`，排空 USART2 电池帧 |
+| `tlm` | 20 Hz | `gcs_tick()`（20 Hz）、`tlm_tick()`（限 10 Hz）、5 s 状态打印 |
+| `led` | 10 Hz | `led_status_tick()`、`selftest_tick()` |
+| `mon` | 1 Hz | 检查 6 个任务心跳；全部推进才 `wdg_kick()` |
 
 > `g_stage` 变量是**排查启动崩溃的关键**：用 ST-Link 读 `g_stage`，
 > 卡在几就是死在第几步（历史上有过 `g_stage=5` 说明崩在时钟之后）。

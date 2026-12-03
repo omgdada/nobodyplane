@@ -2213,6 +2213,63 @@ log_printf("[WDG] on, 2s timeout\r\n");
 
 ---
 
+## 60. 手柄 UI 电压 1 Hz + 栈高水位；机体台架 PID override（2026-12-03）
+
+### 60.1 OLED H/D 电压改 1 Hz
+
+原来 UI 10 Hz 重绘，H/D 电压末位一直跳。`App/ui.c` 新增
+`s_hmv/s_dmv/s_dvalid` 缓存，每 **1000 ms** 采样一次；摇杆/按键仍 10 Hz，
+电池图标低电闪烁仍按 `now` 走。
+
+### 60.2 栈高水位实测
+
+`App/app_state.c` 新增 `g_stack_min[7]`，`mon` 每秒调用
+`uxTaskGetStackHighWaterMark()`。跑 30 秒（`g_log_tx=1` 让 log 任务也执行格式化）：
+
+| 任务 | 栈（字） | 最小剩余（字） | 剩余字节 |
+|---|---|---|---|
+| input | 192 | 156 | 624 |
+| rc | 192 | 148 | 592 |
+| tlm | 128 | **82** | **328** |
+| ui | 256 | 114 | 456 |
+| led | 128 | 102 | 408 |
+| mon | 256 | 114 | 456 |
+| log | 256 | 94 | 376 |
+
+最小是 `tlm` 的 **82 字（328 B）**，全部安全；不需要再改栈。
+
+### 60.3 机体台架 PID override
+
+`pid_step_hw.py` 用 SWD 写 `fc_sp_roll`，但手柄 100 Hz RC 帧会在 10 ms 内
+把它覆盖回杆量（0），阶跃立不住。`rc_rx.c` 新增两个 SWD 变量：
+
+| 变量 | 置 1 后 |
+|---|---|
+| `g_rc_arm_override` | 忽略手柄 `F_ARM=0`，允许 SWD 解锁 |
+| `g_rc_stick_override` | 保留 SWD 写的 `fc_sp_*`，忽略手柄杆量 |
+
+`F_ESTOP` 仍然最优先：收到后清两个 override、置 `s_need_rearm=1`、立即停桨，
+所以手柄 E-stop 在台架上仍有效。
+
+`pid_step_hw.py` 现在自动：设 `fc_sp_thr=1000`/杆量 0 → 置两个 override →
+`g_fc_arm_req=1` → 阶跃 → `finally` 清 override + 上锁。测试中若
+`g_fc_state` 变 0（E-stop/低压），会立即停止并打印。
+
+### 60.4 当前阻塞：电池 3.41 V
+
+设完参数后 `fc.py status` 显示机体电池 **3.41 V / 21%**，低于 3.5 V 低电门限，
+离 3.3 V 临界只差 0.11 V。带桨推油门会掉压，触发低压保护/停桨，数据不可信。
+
+已设（RAM，未 save）：`stab=0, maxout=200, kp=2, ki=0, kd=0, idle=160`。
+**换电池/断电后会恢复 flash 保存值**，充电回来要重设。电池充到 **≥3.9 V**
+后再跑：
+
+```powershell
+python tools\pid_step_hw.py --stick 100 --seconds 3 --csv step_kp2.csv
+```
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

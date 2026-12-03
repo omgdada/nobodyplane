@@ -1,6 +1,6 @@
 # FreeRTOS 任务结构（机体 + 手柄）
 
-> 最后更新：2026-12-02  
+> 最后更新：2026-12-03  
 > 适用：`firmware/drone`（STM32F411CEU6，96 MHz）、`firmware/controller`（STM32F103C8T6，72 MHz）  
 > 相关：`Core/FreeRTOSConfig.h`、`Core/main.c`、`vendor/freertos/`
 
@@ -197,7 +197,7 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 | `input` | **7** | 100 Hz | 192 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
 | `rc` | 6 | 1 kHz | 192 | 每 10 ms 组帧：先 `uart_write_buf()`，再 `nrf_send()`；RF 诊断 |
 | `tlm` | 5 | 100 Hz | 128 | `tlm_tick()` 排空 USART1 RX，解析机体 TLM |
-| `ui` | 4 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2） |
+| `ui` | 4 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2）；H/D 电压 1 Hz 缓存 |
 | `led` | 3 | 50 Hz | 128 | DS2 上锁 1 Hz / 解锁常亮；DS3 故障 N 闪；蜂鸣器 |
 | `mon` | 2 | 1 Hz | 256 | 检查 6 个任务心跳；全部存活才 `wdg_kick()` |
 | `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印一行摇杆/电池 |
@@ -270,7 +270,7 @@ STM32_Programmer_CLI -c port=SWD sn=B55B5A1A00000000AEA0E701 mode=normal freq=10
 |---|---|
 | 手柄 IWDG | 首次解锁启动，**2 s**（2026-12-03 实测通过）；`mon` 仅在 6 个心跳都变化时喂狗；`g_wdg_enable=0` 可在解锁前关闭（台架调试） |
 | 复位原因 | `g_reset_cause`：1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG；启动日志打印 |
-| 栈高水位 | 未测；`configCHECK_FOR_STACK_OVERFLOW=2` 已开 |
+| 栈高水位 | 2026-12-03 实测（最小剩余，字）：in 156 / rc 148 / tlm **82** / ui 114 / led 102 / mon 114 / log 94；最小 **328 B**（tlm） |
 | OLED 画面/按键 | 任务在跑（`g_hb_ui=10/s`），画面和 4 个按键需人工确认 |
 | nRF24 | 硬件 `VDD_PA` 仍断，RF 只作诊断；控制走有线 UART |
 | 解锁/急停 | 逻辑沿用裸机版；电机测试前必须确认台架和桨 |

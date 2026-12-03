@@ -14,6 +14,15 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+/* Task handles are kept for the 1 Hz stack high-water report. */
+static TaskHandle_t s_task_input;
+static TaskHandle_t s_task_rc;
+static TaskHandle_t s_task_tlm;
+static TaskHandle_t s_task_ui;
+static TaskHandle_t s_task_led;
+static TaskHandle_t s_task_mon;
+static TaskHandle_t s_task_log;
+
 /* ---------------------------------------------------------------- input */
 
 /* 100 Hz: sticks + keys + arm/page logic. Highest priority so the control
@@ -168,6 +177,15 @@ static void mon_task(void *arg)
     for (;;) {
         g_hb_mon++;
 
+        /* Minimum free stack (words) since each task started. */
+        g_stack_min[0] = uxTaskGetStackHighWaterMark(s_task_input);
+        g_stack_min[1] = uxTaskGetStackHighWaterMark(s_task_rc);
+        g_stack_min[2] = uxTaskGetStackHighWaterMark(s_task_tlm);
+        g_stack_min[3] = uxTaskGetStackHighWaterMark(s_task_ui);
+        g_stack_min[4] = uxTaskGetStackHighWaterMark(s_task_led);
+        g_stack_min[5] = uxTaskGetStackHighWaterMark(s_task_mon);
+        g_stack_min[6] = uxTaskGetStackHighWaterMark(s_task_log);
+
         int ok = 1;
         if (g_hb_input == prev_input) { ok = 0; log_printf("[MON] input stalled\r\n"); }
         if (g_hb_rc    == prev_rc)    { ok = 0; log_printf("[MON] rc stalled\r\n"); }
@@ -207,13 +225,13 @@ void app_tasks_start(void)
 {
     BaseType_t ok = pdTRUE;
 
-    if (xTaskCreate(input_task, "in",  192, NULL, 7, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(rc_tx_task, "rc",  192, NULL, 6, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(tlm_task,   "tlm", 128, NULL, 5, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(ui_task,    "ui",  256, NULL, 4, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(led_task,   "led", 128, NULL, 3, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(mon_task,   "mon", 256, NULL, 2, NULL) != pdPASS) ok = pdFALSE;
-    if (xTaskCreate(log_task,   "log", 256, NULL, 1, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(input_task, "in",  192, NULL, 7, &s_task_input) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(rc_tx_task, "rc",  192, NULL, 6, &s_task_rc) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(tlm_task,   "tlm", 128, NULL, 5, &s_task_tlm) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(ui_task,    "ui",  256, NULL, 4, &s_task_ui) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(led_task,   "led", 128, NULL, 3, &s_task_led) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(mon_task,   "mon", 256, NULL, 2, &s_task_mon) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(log_task,   "log", 256, NULL, 1, &s_task_log) != pdPASS) ok = pdFALSE;
 
     if (ok != pdTRUE) {
         fault_loop();

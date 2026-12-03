@@ -2,7 +2,7 @@
 
 > **最后更新：2026-12-03**
 > 一句话：**软件侧全部就绪（机体 + 手柄都跑 FreeRTOS），GY-521 已上机、自稳与翻转保护台架通过，下一步是推力曲线 + 首次悬停。**
-> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（58 条）。
+> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（59 条）。
 > **当前任务（2026-12-03）**：悬停油门标定 + 首飞前检查；
 > 卡点见 §3.1（只剩无线），下一步见 §4 的 **P-1**。
 
@@ -82,7 +82,7 @@
 | OLED | ✅ 4 页（FLIGHT/BATTERY/TELEMETRY/DEBUG），KEY_R 长按 800ms 切页；H/D 电量图标、按键状态只在 DEBUG |
 | 灯语 | ✅ DS2 心跳/解锁常亮；DS3 三级故障灯；蜂鸣器 |
 | 串口 | ✅ 稳定 1600 B/s（100 帧 × 16 B），`g_tx_bytes` 可监控 |
-| 固件结构 | ✅ **FreeRTOS 7 任务**（优先级 7..1，100 fps / 0 丢帧）；IWDG 首次解锁启动，`mon` 只在 6 个心跳都推进时喂狗（#57/#58） |
+| 固件结构 | ✅ **FreeRTOS 7 任务**（优先级 7..1，100 fps / 0 丢帧）；IWDG 首次解锁启动，`mon` 只在 6 个心跳都推进时喂狗（#57/#58）；#59 修掉 `input` 栈溢出导致的首次解锁复位（128→192 字） |
 
 ### 2.3 链路（双向）
 
@@ -131,7 +131,7 @@
 | `tools/pid_step.py` / `log_analyze.py` | PID 阶跃/扫描；振荡频谱分析 |
 | `tools/netlist.py` / `pinmap.py` | 原理图 PDF → 网表 / 坐标法复核引脚 |
 
-文档：`docs/` 21 份（索引见 `docs/README.md`），`debug-log.md` 记满 **58 条**排查记录。
+文档：`docs/` 21 份（索引见 `docs/README.md`），`debug-log.md` 记满 **59 条**排查记录。
 
 ---
 
@@ -217,7 +217,8 @@
 | 低压保护 / 电池采集 | **#44** |
 | TLM 遥测 / 灯语 | **#45** |
 | 手柄 UI 切页 / 叠背景 / 乱码 | **#46** |
-| FreeRTOS 移植后频率变低 / 任务不跑 | **#52、#57、#58** |
+| FreeRTOS 移植后频率变低 / 任务不跑 / 首次解锁复位 | **#52、#57、#58、#59** |
+| 手柄首次解锁后立即复位（IWDG / 栈溢出） | **#59** |
 | 参数调完重启就丢 | **#54** |
 | 灯的颜色/极性对不上、按电机位找不到 | **#53、#55** |
 | 有线链路突然 0 字节（IMU 一动就死） | **#56** |
@@ -254,7 +255,7 @@
 | **当前该做什么** | **本文件** |
 | 分步执行清单 | [`fc-debug-plan.md`](fc-debug-plan.md) |
 | 开源参考实现分析 | [`reference-analysis.md`](reference-analysis.md) |
-| 每个 bug 的完整过程（58 条） | [`../log/debug-log.md`](../log/debug-log.md) |
+| 每个 bug 的完整过程（59 条） | [`../log/debug-log.md`](../log/debug-log.md) |
 | 飞控结构 + 操作方式 + 灯语 | [`../software/fc-framework.md`](../software/fc-framework.md) |
 | FreeRTOS 任务 / 优先级 / 看门狗 | [`../software/freertos.md`](../software/freertos.md) |
 | 参数掉电保存（Flash） | [`../software/config.md`](../software/config.md) |
