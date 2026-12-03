@@ -46,7 +46,7 @@
 ## Verified environment
 
 - Windows 10, commands run in PowerShell.
-- `git` 2.56 is installed and the repo is initialized. `main` holds the pre-RTOS checkpoint; `freertos-port` has the drone + handset FreeRTOS ports.
+- `git` 2.56 is installed and the repo is initialized. `main` holds the FreeRTOS port (merged from `freertos-port`); tags: `v0.1.0` = pre-RTOS bench release.
 - `python` is Miniconda Python 3.8.15; keep new code compatible with 3.8 unless the project explicitly requires otherwise.
 
 ## 决策与交付执行准则（约1500字压缩版）

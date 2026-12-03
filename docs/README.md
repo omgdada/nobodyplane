@@ -1,7 +1,7 @@
 # docs 索引
 
-> 17 份正文，按"职责"分 6 个目录（外加本索引）。**不知道看哪个就从这张表找。**
-> 全部文档的状态时间基准：**2026-11-30**。
+> 21 份正文，按"职责"分 6 个目录（外加本索引）。**不知道看哪个就从这张表找。**
+> 全部文档的状态时间基准：**2026-12-03**。
 
 ---
 
@@ -11,8 +11,11 @@
 |---|---|---|
 | **知道整体进度、下一步做什么** | [`roadmap.md`](plan/roadmap.md) | `plan/` |
 | 按步骤执行（阶段 A~H 的清单） | [`fc-debug-plan.md`](plan/fc-debug-plan.md) | `plan/` |
-| **查某个 bug 以前怎么解决的**（46 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
+| **查某个 bug 以前怎么解决的**（58 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
 | 改飞控代码（PID/混控/安全逻辑） | [`fc-framework.md`](software/fc-framework.md) | `software/` |
+| **看任务怎么分、优先级/周期/看门狗** | [`freertos.md`](software/freertos.md) | `software/` |
+| **调完参数怎么让它掉电不丢** | [`config.md`](software/config.md) | `software/` |
+| **灯亮/闪是什么意思** | [`led-status.md`](software/led-status.md) | `software/` |
 | 接 IMU 模块 / 换传感器 | [`imu.md`](software/imu.md) | `software/` |
 | **查电池电压怎么采**（为什么在 nRF51 上） | [`battery.md`](software/battery.md) | `software/` |
 | 接手柄↔机体的线 | [`wired-link.md`](links/wired-link.md) | `links/` |
@@ -47,6 +50,7 @@ docs/
 ├── plan/                   计划与进度（"要去哪"）
 │   ├── roadmap.md             ★ 唯一的状态源：P0~P9 十阶段、当前进度、还差什么
 │   ├── fc-debug-plan.md       执行层：阶段 A~H 的逐条任务与验收标准
+│   ├── wireless-test-plan.md  无线诊断的测试固件与验证矩阵
 │   └── reference-analysis.md  开源参考(RoboFly/四轴飞机)分析 + 新计划
 ├── hardware/               硬件（"板子是什么样"）
 │   ├── hardware-design.md     ★ 硬件设计说明书（HDDD）：电源树、引脚、射频、接线、EMC
@@ -55,6 +59,9 @@ docs/
 ├── software/               软件（"代码怎么跑"）
 │   ├── architecture.md        分层架构、数据流、安全状态机、开发顺序
 │   ├── fc-framework.md        飞控核心：1kHz 循环、PID、混控、保护 + 实测数据
+│   ├── freertos.md            ★ 机体/手柄的 7 任务分工、优先级、周期、心跳与看门狗
+│   ├── config.md              参数掉电保存：Flash 第 3 扇区布局、fc.py save、上电恢复
+│   ├── led-status.md          LED 灯语表（M1=DS1 / M2=D2 / M3=DS2 / M4=D1）
 │   ├── imu.md                 IMU 决策记录、外接模块接线、构建、验收 V1~V7
 │   ├── battery.md             电池采集 + TLM 回传 + 手柄 H/D 四页 UI
 │   ├── gcs.md                 地面站 tools/gcs.py：姿态球/波形/命令行 + \ 遥测格式
@@ -66,7 +73,7 @@ docs/
 │   ├── pid-tuning.md          PID 方法与工具
 │   └── tuning-with-ai.md      和 AI 配合调参的流程
 └── log/
-    └── debug-log.md           ★ 46 条实测排查记录（最强的问题索引）
+    └── debug-log.md           ★ 58 条实测排查记录（最强的问题索引）
 ```
 
 ★ = 最常用的三份：`roadmap.md`（现状）、`hardware-design.md`（硬件）、`debug-log.md`（历史）。
@@ -86,14 +93,17 @@ docs/
 | `hardware/pdf-notes.md` | 📚 参考 | 早期 PDF 解读；**权威参数以 `hardware-design.md` 为准** |
 | `hardware/schematic-review.md` | 📚 参考 | 2026-11 评审；多数 🔴 已修复，条目保留作依据 |
 | `software/architecture.md` | 📚 参考 | 早期架构设想；具体进度以 `roadmap.md` 为准 |
-| `software/fc-framework.md` | ✅ 当前 | 与固件同步（含 #35 混控修正） |
+| `software/fc-framework.md` | ✅ 当前 | 与固件同步（含 #35 混控修正、#51 电机位置纠正） |
+| `software/freertos.md` | ✅ 当前 | 2026-12-02：机体 + 手柄都是 7 任务；实测任务频率见 debug-log #52/#57/#58 |
+| `software/config.md` | ✅ 当前 | 2026-12-02：Flash 第 3 扇区（`0x0800C000`） |
+| `software/led-status.md` | ✅ 当前 | 2026-12-02：按电机位（M1~M4）定稿，含 nRF51 的 DS1 |
 | `software/imu.md` | ✅ 当前 | 与实物/决策同步（**已定：GY-521 / MPU6050**） |
 | `software/battery.md` | ✅ 当前 | nRF51 ADC → 0x03 帧 → 飞控滤波/报警/禁止解锁/分级缓降；TLM → 手柄四页 UI（H/D 电量） |
 | `software/protocol.md` | ✅ 当前 | 帧格式未变（新增 `0x03` 电池帧） |
 | `links/wired-link.md` | ✅ 当前 | 2026-11-30：双向链路已实测（上行 100 帧/秒 + 下行 TLM 10 Hz） |
 | `links/wireless-plan.md` | ✅ 当前 | U1 故障已定性 |
 | `tuning/*.md` | ✅ 当前 | 方法稳定 |
-| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（46 条） |
+| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（58 条） |
 
 **约定**：`📚 参考` = 内容可能过时，但保留了当时的依据；遇到冲突以 `✅ 当前` 的文档为准。
 

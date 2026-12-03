@@ -21,10 +21,13 @@
 
 | 文件 | 内容 |
 |---|---|
-| [`docs/README.md`](docs/README.md) | **文档索引**：14 份文档怎么分工、第一次读的顺序、目录结构 |
+| [`docs/README.md`](docs/README.md) | **文档索引**：21 份文档怎么分工、第一次读的顺序、目录结构 |
 | [`docs/plan/roadmap.md`](docs/plan/roadmap.md) | **当前状态与 10 个阶段**：现在在哪、还差什么、验收标准（**从这里开始**） |
 | [`docs/plan/fc-debug-plan.md`](docs/plan/fc-debug-plan.md) | **执行清单**：阶段 A~H 的逐条任务与验收 |
+| [`docs/software/freertos.md`](docs/software/freertos.md) | **FreeRTOS 移植**：机体/手柄各 7 个任务的优先级、周期、心跳与看门狗 |
 | [`docs/software/fc-framework.md`](docs/software/fc-framework.md) | **飞控框架**：1kHz 循环、PID、混控、角度环、安全逻辑 + **全部实测验证数据** |
+| [`docs/software/config.md`](docs/software/config.md) | **参数掉电保存**：Flash 第 3 扇区布局、`fc.py save`、上电恢复 |
+| [`docs/software/led-status.md`](docs/software/led-status.md) | **LED 灯语表**：M1=DS1 / M2=D2 / M3=DS2 / M4=D1 的含义与处理 |
 | [`docs/links/wired-link.md`](docs/links/wired-link.md) | **有线联调**：手柄↔机体的串口链路、帧格式、排针脚位、排查流程 |
 | [`docs/links/wireless-plan.md`](docs/links/wireless-plan.md) | **无线修复方案**：换 U1 芯片 vs 外挂模块，含接线、固件改动、采购清单、验证流程 |
 | [`docs/log/debug-log.md`](docs/log/debug-log.md) | **调试过程记录**：每个坑的"现象→排查→根因→修法"（**遇到问题先翻这个**） |
@@ -38,20 +41,31 @@
 | [`docs/tuning/tuning-with-ai.md`](docs/tuning/tuning-with-ai.md) | **怎么和 AI 一起调参**：提问模板、日志分析流程、症状对照表 |
 | [`docs/software/protocol.md`](docs/software/protocol.md) | 无线包与 UART 帧的逐字节定义 |
 
-## 项目现状（2026-11-30）
+## 项目现状（2026-12-03）
 
-> 完整版见 [`docs/plan/roadmap.md`](docs/plan/roadmap.md)。一句话：**软件全部就绪、链路双向打通，只剩 IMU 模块这一件硬件。**
+> 完整版见 [`docs/plan/roadmap.md`](docs/plan/roadmap.md)。一句话：**软件全部就绪（机体 + 手柄都跑 FreeRTOS），GY-521 已上机、自稳与翻转保护台架通过，只差首次悬停。**
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | P1 | 两块板"活过来"（烧录/串口/OLED/摇杆/按键/LED） | ✅ |
-| P2 | 传感器（MPU9250） | ⛔ **加速度计坏了**（`AY` 恒 +2 g 饱和、`AX` 乱跳，换过 2 颗）→ 等 GY-521 模块，烧 `prebuilt/drone-imu-soft.hex` |
-| P3 | 四路电机 + 转向 + 死区 | ✅ M2 已修（R22）、MOS 换 AO3400；统一怠速 200‰；混控符号实测正确；Q2 实测正常 |
-| P4 | 无线 | ⛔ 手柄 U1 的 VDD_PA 内部断路，需换芯片（暂用有线） |
-| **P5** | **地面端整合（双向）** | ✅ **上行 100.1 帧/秒、下行 TLM 10 Hz（CRC 0）**；组合键锁存解锁 + 急停 + DS3 三级灯语 |
-| **P6** | **姿态闭环** | 🟡 软件完成：串级 PID、混控、电压补偿、机械零点、983 Hz 主循环；等真实 IMU |
-| P7 | 首次悬停 | ⬜ 依赖 P2 + 推力曲线 |
+| P2 | 传感器（IMU） | ✅ **改用外挂 GY-521（MPU6050，软件 I2C PB4/PB5）**：静止 roll −0.17°/pitch −2.13°，30 s 漂移 <0.5°，翻 30°/35° 角度跟随正确；模块芯片朝下装，`g_imu_mount=1` 补偿 |
+| P3 | 四路电机 + 转向 + 死区 | ✅ M2 已修（R22）、MOS 换 AO3400；统一怠速 200‰；**电机位置已按实机纠正**（M3 左前 A 桨 / M4 右前 B 桨 / M2 左后 B 桨 / M1 右后 A 桨） |
+| P4 | 无线 | ⛔ 手柄 U1 的 VDD_PA 内部断路，需换芯片（暂用有线；诊断见 debug-log #48~#50） |
+| **P5** | **地面端整合（双向）** | ✅ **上行 100 fps / 1600 B/s、下行 TLM 10 Hz（CRC 0，0 丢帧）**；组合键锁存解锁 + 急停 + 三级灯语 |
+| **P6** | **姿态闭环** | ✅ **真实 IMU + FreeRTOS 1 kHz 控制环**：串级 PID、混控、电压补偿、机械零点，台架自稳/翻转保护全通过；等首飞 |
+| P7 | 首次悬停 | ⬜ 差推力曲线标定 + 低空试飞 |
 | **P8** | **安全保护** | ✅ 失控/急停/看门狗/翻转/低压禁止解锁+缓降，均已台架验证（真机待飞） |
+
+### 2026-12-02 完成的关键节点
+
+| # | 事项 | 结果 |
+|---|---|---|
+| 1 | **GY-521 上机** | 地址 0x68、自稳/翻转保护台架通过；温度改用 MPU6050 公式（26.9 ℃，原公式会读成 11.3 ℃） |
+| 2 | **机体迁移 FreeRTOS** | 7 个任务，`ctl` 由 TIM3 通知跑 **1 kHz**（原裸机 845 Hz）；`main.c` 只剩 176 行；`mon` 任务统一喂狗 |
+| 3 | **手柄迁移 FreeRTOS** | 同样 7 任务、优先级 7..1、100 fps / 1600 B/s、0 丢帧；IWDG 首次解锁启动（2 s） |
+| 4 | **参数掉电保存** | trim / 怠速 / PID / 保护参数写 Flash 第 3 扇区，`python tools\fc.py save`，上电自动恢复 |
+| 5 | **LED 灯语定稿（按电机位）** | M1=DS1（nRF51 P0.08）、M2=D2（PC13 红 / PC14 蓝，低有效）、M3=DS2（PB12 蓝）、M4=D1（PA6 蓝心跳 / PA7 红事件） |
+| 6 | **有线链路"0 字节"根因** | `i2c_soft` 初始化误清 PB3 的 MODER，打死 UART1 RX；修复后 100 fps |
 
 ### 2026-11-24 完成的关键节点
 
@@ -69,8 +83,8 @@
 | 板 | 位置 | 问题 | 影响 |
 |---|---|---|---|
 | 机体 | R22 | 装成 100Ω（应为 10kΩ） | M2 不转 → **已换好** |
-| 机体 | C16 (VCAP1) | 装成 104 (100nF)，应为 **2.2µF** | 内核稳压器余量不足，**待换** |
-| 机体 | 板载 MPU9250 | I2C 全地址无应答（供电/上拉/地址都正常） | IMU 不可用，疑似虚焊 |
+| 机体 | C16 (VCAP1) | 装成 104 (100nF)，应为 **2.2µF** | 内核稳压器余量不足 → **已换 2.2 µF** |
+| 机体 | 板载 MPU9250 | I2C 全地址无应答（供电/上拉/地址都正常） | IMU 不可用 → **改用外挂 GY-521（MPU6050）**，烧 `IMU_SOFT=1` 固件 |
 | 机体 | NRST | 电机 EMI 拉低（C15 100nF 已有但不够） | **已用 nRF51 主动拉高解决** |
 | 手柄 | R1 | 装成 33kΩ（应为 22kΩ） | 发射功率不足 → 已换 22kΩ |
 | 手柄 | U1 (nRF24L01) | **VDD_PA 内部断路**（焊盘 1.8V 但功放无输出） | **射频完全出不去** |
@@ -88,6 +102,8 @@ python tools\fc.py motor 3 200 3   # 单电机测试（N 是 M_N，1~4，没有 
 python tools\fc.py ramp 1000 1400 50 4   # 油门爬升（配电子秤做推力曲线）
 python tools\fc.py fly 1000 1300 50 3    # 四路同转（一条连接搞定心跳+油门，防抢探针）
 python tools\fc.py wdg 0           # 关看门狗开关（注意：解锁时会无条件重新开，见 docs/software/fc-framework.md 4.7）
+python tools\fc.py save            # 把 trim/怠速/PID/保护参数写进 Flash 第 3 扇区（docs/software/config.md）
+python tools\fc.py imount 1        # IMU 安装方向：0=芯片朝上 1=绕 X 翻 2=绕 Y 翻 3=绕 Z 转 180°
 ```
 
 需要 ST-Link 接机体 J1 的 pin3/pin4。
@@ -108,7 +124,7 @@ python sim\simulator.py             # 键盘当手柄，交互式模拟飞行
 python sim\simulator.py --demo      # 脚本化跑一遍，不用按键，直接看全过程
 python tools\pid_step.py --mode rate --sweep   # PID 阶跃响应 + 扫参对比
 python tools\log_analyze.py --simulate 0.012   # 日志分析器（先用模拟数据试）
-python -m unittest discover -s tests -v        # 15 个用例：状态机/混控/失控保护
+python -m unittest discover -s tests -v        # 21 个用例：状态机/混控/失控保护/电池帧
 ```
 
 **手柄固件（STM32F103）：**
