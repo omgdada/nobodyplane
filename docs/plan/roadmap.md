@@ -2,7 +2,7 @@
 
 > **最后更新：2026-12-03**
 > 一句话：**软件侧全部就绪（机体 + 手柄都跑 FreeRTOS），GY-521 已上机、自稳与翻转保护台架通过，下一步是推力曲线 + 首次悬停。**
-> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（59 条）。
+> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（60 条）。
 > **当前任务（2026-12-03）**：悬停油门标定 + 首飞前检查；
 > 卡点见 §3.1（只剩无线），下一步见 §4 的 **P-1**。
 
@@ -131,7 +131,7 @@
 | `tools/pid_step.py` / `log_analyze.py` | PID 阶跃/扫描；振荡频谱分析 |
 | `tools/netlist.py` / `pinmap.py` | 原理图 PDF → 网表 / 坐标法复核引脚 |
 
-文档：`docs/` 21 份（索引见 `docs/README.md`），`debug-log.md` 记满 **59 条**排查记录。
+文档：`docs/` 21 份（索引见 `docs/README.md`），`debug-log.md` 记满 **60 条**排查记录。
 
 ---
 
@@ -219,6 +219,7 @@
 | 手柄 UI 切页 / 叠背景 / 乱码 | **#46** |
 | FreeRTOS 移植后频率变低 / 任务不跑 / 首次解锁复位 | **#52、#57、#58、#59** |
 | 手柄首次解锁后立即复位（IWDG / 栈溢出） | **#59** |
+| 手柄 H/D 电压跳 / 栈余量 / 台架 PID 阶跃被 RC 帧覆盖 | **#60** |
 | 参数调完重启就丢 | **#54** |
 | 灯的颜色/极性对不上、按电机位找不到 | **#53、#55** |
 | 有线链路突然 0 字节（IMU 一动就死） | **#56** |
@@ -255,7 +256,7 @@
 | **当前该做什么** | **本文件** |
 | 分步执行清单 | [`fc-debug-plan.md`](fc-debug-plan.md) |
 | 开源参考实现分析 | [`reference-analysis.md`](reference-analysis.md) |
-| 每个 bug 的完整过程（59 条） | [`../log/debug-log.md`](../log/debug-log.md) |
+| 每个 bug 的完整过程（60 条） | [`../log/debug-log.md`](../log/debug-log.md) |
 | 飞控结构 + 操作方式 + 灯语 | [`../software/fc-framework.md`](../software/fc-framework.md) |
 | FreeRTOS 任务 / 优先级 / 看门狗 | [`../software/freertos.md`](../software/freertos.md) |
 | 参数掉电保存（Flash） | [`../software/config.md`](../software/config.md) |

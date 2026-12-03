@@ -11,7 +11,7 @@
 |---|---|---|
 | **知道整体进度、下一步做什么** | [`roadmap.md`](plan/roadmap.md) | `plan/` |
 | 按步骤执行（阶段 A~H 的清单） | [`fc-debug-plan.md`](plan/fc-debug-plan.md) | `plan/` |
-| **查某个 bug 以前怎么解决的**（59 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
+| **查某个 bug 以前怎么解决的**（60 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
 | 改飞控代码（PID/混控/安全逻辑） | [`fc-framework.md`](software/fc-framework.md) | `software/` |
 | **看任务怎么分、优先级/周期/看门狗** | [`freertos.md`](software/freertos.md) | `software/` |
 | **调完参数怎么让它掉电不丢** | [`config.md`](software/config.md) | `software/` |
@@ -73,7 +73,7 @@ docs/
 │   ├── pid-tuning.md          PID 方法与工具
 │   └── tuning-with-ai.md      和 AI 配合调参的流程
 └── log/
-    └── debug-log.md           ★ 59 条实测排查记录（最强的问题索引）
+    └── debug-log.md           ★ 60 条实测排查记录（最强的问题索引）
 ```
 
 ★ = 最常用的三份：`roadmap.md`（现状）、`hardware-design.md`（硬件）、`debug-log.md`（历史）。
@@ -87,14 +87,14 @@ docs/
 
 | 文档 | 状态 | 说明 |
 |---|---|---|
-| `plan/roadmap.md` | ✅ 当前 | 2026-12-03 同步 #59 与手柄 IWDG 实测 |
+| `plan/roadmap.md` | ✅ 当前 | 2026-12-03 同步 #59/#60 与手柄 IWDG/栈实测 |
 | `plan/fc-debug-plan.md` | ✅ 当前 | §1~§10 于 2026-11-27 **重建**（原文被误截断） |
 | `hardware/hardware-design.md` | ✅ 当前 | §7.4~附录 B 于 2026-11-27 **重建**（原文被误截断，共丢约 690 行） |
 | `hardware/pdf-notes.md` | 📚 参考 | 早期 PDF 解读；**权威参数以 `hardware-design.md` 为准** |
 | `hardware/schematic-review.md` | 📚 参考 | 2026-11 评审；多数 🔴 已修复，条目保留作依据 |
 | `software/architecture.md` | ✅ 当前 | 2026-12-03：按 FreeRTOS 任务模型与实测阈值同步 |
 | `software/fc-framework.md` | ✅ 当前 | 与固件同步（含 #35 混控修正、#51 电机位置纠正） |
-| `software/freertos.md` | ✅ 当前 | 2026-12-03：机体 + 手柄都是 7 任务；手柄 IWDG 已实测（#58/#59） |
+| `software/freertos.md` | ✅ 当前 | 2026-12-03：机体 + 手柄都是 7 任务；手柄 IWDG/栈已实测（#58/#59/#60） |
 | `software/config.md` | ✅ 当前 | 2026-12-02：Flash 第 3 扇区（`0x0800C000`） |
 | `software/led-status.md` | ✅ 当前 | 2026-12-02：按电机位（M1~M4）定稿，含 nRF51 的 DS1 |
 | `software/imu.md` | ✅ 当前 | 与实物/决策同步（**已定：GY-521 / MPU6050**） |
@@ -103,7 +103,7 @@ docs/
 | `links/wired-link.md` | ✅ 当前 | 2026-11-30：双向链路已实测（上行 100 帧/秒 + 下行 TLM 10 Hz） |
 | `links/wireless-plan.md` | ✅ 当前 | U1 故障已定性 |
 | `tuning/*.md` | ✅ 当前 | 方法稳定 |
-| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（59 条） |
+| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（60 条） |
 
 **约定**：`📚 参考` = 内容可能过时，但保留了当时的依据；遇到冲突以 `✅ 当前` 的文档为准。
 
