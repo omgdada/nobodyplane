@@ -231,11 +231,11 @@ cd firmware\drone
 
 | 构建 | 使用的 I2C | 引脚 | 体积（text） |
 |---|---|---|---|
-| `make`（默认） | 硬件 I2C1 | PB8/PB9 | 26,756 B |
-| `make IMU_SOFT=1` | 软件模拟 I2C | **PB4/PB5** | 25,772 B |
+| `make`（默认） | 硬件 I2C1 | PB8/PB9 | 37,104 B（FreeRTOS 版） |
+| `make IMU_SOFT=1` | 软件模拟 I2C | **PB4/PB5** | 36,124 B（FreeRTOS 版） |
 
-> **已预构建（2026-11-27）**：`firmware/drone/prebuilt/drone-imu-soft.hex`
-> 就是 `IMU_SOFT=1` 的产物（25,772 B text）。模块到货后可以直接烧，不必先编译：
+> **已预构建（2026-12-03，FreeRTOS 版）**：`firmware/drone/prebuilt/drone-imu-soft.hex`
+> 就是当前 `IMU_SOFT=1` 的产物（36,124 B text / 36,352 B bin）。直接烧，不必先编译：
 >
 > ```powershell
 > python -m pyocd flash -t stm32f411ce -u 52FF70067572554905300867 `
@@ -243,7 +243,7 @@ cd firmware\drone
 > ```
 >
 > ⚠️ `make clean` 会删掉 `build/` 目录，所以预构建产物放在 **`prebuilt/`**（不会被清）。
-> 默认构建仍是板载 I2C1，`build/drone.hex` 始终对应"板载那颗芯片"的版本，别混。
+> `build/` 里的产物取决于最后一次构建参数：带 `IMU_SOFT=1` 就是外挂模块版，不带就是板载 MPU9250 版，别混。
 
 > **已修的坑（2026-11-26）**：`IMU_SOFT=1` 原本链接失败——
 > `main.c` 无条件调用 `i2c_bb_scan2()`，而该函数只在 `i2c.c` 里；
