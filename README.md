@@ -3,7 +3,7 @@
 <p align="center">
   <img src="data/media/drone-hero.jpg" width="430" alt="整机实物：绿色四轴底板 + 透明保护罩 + 2 红 2 黑桨 + USB 调参线">
   <br>
-  <a href="https://github.com/omgdada/nobodyplane/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0%20(prerelease)-orange" alt="release v0.1.0"></a>
+  <a href="https://github.com/omgdada/nobodyplane/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/release-v0.2.0%20(prerelease)-orange" alt="release v0.2.0"></a>
   <img src="https://img.shields.io/badge/MCU-STM32F411%20%2B%20F103%20%2B%20nRF51-informational" alt="MCU">
 </p>
 

@@ -22,7 +22,7 @@
 - `python tools\proto.py` — protocol self-check (frame pack/unpack, CRC, UART reframing).
 - `python sim\simulator.py` — interactive keyboard simulator, needs a real console (`msvcrt`).
 - `python sim\simulator.py --demo` — scripted 13.5 s run, no keyboard needed.
-- `python -m unittest discover -s tests -v` — 15 tests. `unittest` writes to stderr, so PowerShell may report exit code 1; check for the final `OK`.
+- `python -m unittest discover -s tests -v` — 21 tests. `unittest` writes to stderr, so PowerShell may report exit code 1; check for the final `OK`.
 - `python tools\pid_step.py --mode rate --sweep` — PID step response / gain sweep; `--csv out.csv` exports the trace. Guide: `docs/tuning/pid-tuning.md`.
 - `python tools\fc.py status` — read the drone flight controller over SWD (ST-Link on drone J1 pin3/4). Also `arm` / `disarm` / `kp` / `sim <mode> [amp]` / `motor <idx> <permille> <sec>` / `watch`. Doc: `docs/software/fc-framework.md` §7.
 - `python tools\log_analyze.py flight.csv` (or `--simulate 0.012` for a demo log) — classifies oscillation by frequency and names the likely culprit. Guide: `docs/tuning/tuning-with-ai.md`.
@@ -39,7 +39,7 @@
 - ⚠️ **Do not flash the handset with `pyocd -t stm32f103rc`**: that alias assumes 2 KB flash pages (high-density), but the F103C8 has 1 KB pages, so it dies at `0x08002000` with "flash program page failure". Use `STM32_Programmer_CLI -c port=SWD sn=<serial> mode=normal -w <hex> -v -rst` — it auto-detects the real device and works.
 - `python tools\probe.py <serial> <target> <addr>[:bytes] ... --delay N` reads SWD addresses twice **within one connection** and prints the delta — use it for counters, because each new pyocd connection resets the target.
 - VS Code: `.vscode/` has tasks (Ctrl+Shift+B = build drone), launch (F5 = Cortex-Debug via ST-LINK_gdbserver), IntelliSense for both MCUs. Extensions installed: `ms-vscode.cpptools`, `marus25.cortex-debug`.
-- Sizes: controller ~18.6 KB flash / ~13.2 KB RAM (incl. 8 KB FreeRTOS heap); drone ~34 KB flash (FreeRTOS + IMU_SOFT build; was 4.4 KB bare-metal).
+- Sizes: controller 18.6 KB text / 13.1 KB bss (incl. 8 KB FreeRTOS heap); drone 36.1 KB text (IMU_SOFT) / 37.1 KB text (default) + 32.2 KB bss; nRF51 4.2 KB text.
 - Source of truth for pins is each `Core/board.h`, derived from the PDFs.
 - `.ps1` files must stay **ASCII only** (PowerShell 5.1 reads them as ANSI) and `.bat` files too (cmd.exe uses the GBK codepage).
 
