@@ -207,7 +207,7 @@ void app_tasks_start(void)
 {
     BaseType_t ok = pdTRUE;
 
-    if (xTaskCreate(input_task, "in",  128, NULL, 7, NULL) != pdPASS) ok = pdFALSE;
+    if (xTaskCreate(input_task, "in",  192, NULL, 7, NULL) != pdPASS) ok = pdFALSE;
     if (xTaskCreate(rc_tx_task, "rc",  192, NULL, 6, NULL) != pdPASS) ok = pdFALSE;
     if (xTaskCreate(tlm_task,   "tlm", 128, NULL, 5, NULL) != pdPASS) ok = pdFALSE;
     if (xTaskCreate(ui_task,    "ui",  256, NULL, 4, NULL) != pdPASS) ok = pdFALSE;

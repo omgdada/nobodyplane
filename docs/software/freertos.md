@@ -194,7 +194,7 @@ FreeRTOS 源码在 `vendor/freertos/`，来自本机 STM32Cube F1 包的 `Source
 
 | 任务 | 优先级 | 周期 | 栈（字） | 工作 |
 |---|---|---|---|---|
-| `input` | **7** | 100 Hz | 128 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
+| `input` | **7** | 100 Hz | 192 | `stick_update()` / `keys_update()` / 解锁组合键 / 切页 / 急停 |
 | `rc` | 6 | 1 kHz | 192 | 每 10 ms 组帧：先 `uart_write_buf()`，再 `nrf_send()`；RF 诊断 |
 | `tlm` | 5 | 100 Hz | 128 | `tlm_tick()` 排空 USART1 RX，解析机体 TLM |
 | `ui` | 4 | 10 Hz | 256 | `draw()` + `oled_flush()`（SPI2） |
@@ -268,7 +268,7 @@ STM32_Programmer_CLI -c port=SWD sn=B55B5A1A00000000AEA0E701 mode=normal freq=10
 
 | 项 | 状态 |
 |---|---|
-| 手柄 IWDG | 首次解锁启动，**2 s**；`mon` 仅在 6 个心跳都变化时喂狗；`g_wdg_enable=0` 可在解锁前关闭（台架调试） |
+| 手柄 IWDG | 首次解锁启动，**2 s**（2026-12-03 实测通过）；`mon` 仅在 6 个心跳都变化时喂狗；`g_wdg_enable=0` 可在解锁前关闭（台架调试） |
 | 复位原因 | `g_reset_cause`：1=POR, 2=PIN, 4=IWDG, 5=SFT, 6=WWDG；启动日志打印 |
 | 栈高水位 | 未测；`configCHECK_FOR_STACK_OVERFLOW=2` 已开 |
 | OLED 画面/按键 | 任务在跑（`g_hb_ui=10/s`），画面和 4 个按键需人工确认 |

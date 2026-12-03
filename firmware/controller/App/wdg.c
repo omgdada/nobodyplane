@@ -23,7 +23,11 @@ void wdg_start(void)
     IWDG->KR = 0xAAAA;          /* reload */
 
     g_wdg_on = 1;
-    log_printf("[WDG] on, 2s timeout\r\n");
+    /* Do NOT use log_printf() here: this runs in the 100 Hz input task,
+     * whose stack is only 192 words. log_printf() has a 128-byte buffer
+     * plus vsnprintf() internals and used to overflow that stack, which
+     * tripped the overflow hook and let the IWDG reset the handset. */
+    uart_write("[WDG] on, 2s timeout\r\n");
 }
 
 void wdg_kick(void)

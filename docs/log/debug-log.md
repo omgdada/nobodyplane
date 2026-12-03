@@ -2165,6 +2165,54 @@ F103C8 的 64 KB flash / 20 KB RAM 都够。
 
 ---
 
+## 59. 手柄 IWDG 首次解锁复位：input 任务栈溢出（2026-12-03）
+
+**现象**：按“左摇杆 E-stop + `KEY_L`+`KEY_R` 3 秒”后，手柄复位；
+复位原因 `g_reset_cause=4`（IWDG），复位后 `g_wdg_on=0`。
+
+**排查**：
+
+| 试验 | 结果 | 结论 |
+|---|---|---|
+| 直接写 IWDG 寄存器，不喂狗 | 约 **2.2 s** 复位 | IWDG 硬件/时序正常 |
+| SWD 置 `g_wdg_on=1`，手动启动 IWDG | `g_wdg_kicks` **+1/s**，5 s 不复位 | `mon` 喂狗逻辑正常 |
+| 实际组合键启动 | 2 s 左右复位 | 问题在 `wdg_start()` 的调用上下文 |
+
+**根因**：`wdg_start()` 里调了 `log_printf()`：
+
+```c
+log_printf("[WDG] on, 2s timeout\r\n");
+```
+
+`log_printf()` 有 128 B 栈缓冲 + `vsnprintf()`，而 `input` 任务栈只有
+**128 字（512 B）**。启动 IWDG 后立刻栈溢出 → `vApplicationStackOverflowHook()`
+关中断死循环 → 没有任务再喂狗 → 2 s 后 IWDG 复位。复位后当然看不到
+“栈溢出”现场，只看到 `g_reset_cause=4`。
+
+**修复**：
+
+1. `wdg_start()` 改用 `uart_write()`（无 128 B 缓冲/`vsnprintf`）；
+2. `input` 任务栈 **128 → 192 字**（768 B），留余量。
+
+**验证**（重新烧录后再按一次组合键）：
+
+| 计数器 | 结果 | 判断 |
+|---|---|---|
+| `g_wdg_on` | **1** | ✅ IWDG 已启动 |
+| `g_wdg_kicks` | **+2 / 2 s** | ✅ `mon` 每秒喂狗 |
+| `g_reset_cause` | **5**（仍是烧录软复位） | ✅ 没有被 IWDG 复位 |
+| `g_hb_input` | 99.4/s | ✅ 输入任务存活 |
+| `g_tx_bytes` | 1591 B/s | ✅ 100 帧/s |
+
+**教训**：高优先级/小栈任务里不要调 `log_printf()`；用 `uart_write()` 或把
+格式化日志丢给专门的 `log` 任务。`configCHECK_FOR_STACK_OVERFLOW=2` 只保证
+“能进 hook”，不会告诉你现场，复位后只能靠排除法。
+
+> IWDG 首次解锁后无法软件关闭；测试完复位手柄即可清除。台架调试可在解锁前
+> 用 SWD 把 `g_wdg_enable` 写 0。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |
