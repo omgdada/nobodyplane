@@ -59,6 +59,10 @@ int rc_rx_lost(void);
 /* 地面调试：强制解锁，忽略手柄的 F_ARM 位 */
 void rc_arm_override(int on);
 
+/* Clear both bench overrides; called by fc_arm(0) so a dead SWD script
+ * cannot leave the drone armed. */
+void rc_rx_arm_override_clear(void);
+
 /* SWD bench overrides (pid_step_hw.py):
  *   g_rc_arm_override   = 1 -> ignore F_ARM=0
  *   g_rc_stick_override = 1 -> keep fc_sp_* from SWD; ignore stick fields

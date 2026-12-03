@@ -3,6 +3,7 @@
 #include "imu.h"
 #include "clock.h"
 #include "batt.h"
+#include "rc_rx.h"
 #include "stm32f4xx.h"
 
 #include <math.h>
@@ -185,6 +186,9 @@ void fc_init(void)
 int fc_arm(int on)
 {
     if (!on) {
+        /* A disarm must also drop the SWD bench overrides; otherwise a dead
+         * pid_step_hw.py could leave g_rc_arm_override=1 and re-arm. */
+        rc_rx_arm_override_clear();
         s_armed = 0;
         motor_stop_all();
         s_base = 0.0f;

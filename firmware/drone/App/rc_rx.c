@@ -213,6 +213,14 @@ void rc_arm_override(int on)
     g_rc_arm_override = on ? 1 : 0;
 }
 
+/* Called whenever the FC disarms (fc_arm(0)). A dead PID script must not
+ * leave the bench overrides set and keep the drone armed. */
+void rc_rx_arm_override_clear(void)
+{
+    g_rc_arm_override = 0;
+    g_rc_stick_override = 0;
+}
+
 void rc_rx_print_stats(void)
 {
     log_printf("rc: frames=%lu crc_err=%lu seq=%lu lost=%lu\r\n",

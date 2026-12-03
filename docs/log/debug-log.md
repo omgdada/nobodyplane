@@ -2270,6 +2270,45 @@ python tools\pid_step_hw.py --stick 100 --seconds 3 --csv step_kp2.csv
 
 ---
 
+## 61. 台架 PID 安全网：3 秒无心跳自动上锁（2026-12-03）
+
+**背景**：第二次 `pid_step_hw.py` 解锁后，机体 **BOR 复位**（`g_reset_cause=3`），
+SWD 读失败，脚本 `finally` 没执行，机体保持 `ARM`，M2/M3/M4 仍有输出；
+最后靠 E-stop/断电停机。
+
+**两个根因**：
+
+1. **硬件**：电池 4.08 V 带桨仍被拉到 BOR，说明电池/接头内阻大或接头松动；
+2. **软件**：脚本的收尾依赖 SWD。SWD 一断，`g_rc_arm_override=1` 保持，
+   手柄的 `F_ARM=0` 被忽略，机体不会自己上锁。
+
+**修复**：
+
+- `pid_step_hw.py` 每次采样写 `g_fc_kick=1`，并置 `g_fc_kick_en=1`；
+- `fc_step()` 已有的 3 秒 kick 超时：无心跳 → `fc_arm(0)`；
+- `fc_arm(0)` 调 `rc_rx_arm_override_clear()`，清
+  `g_rc_arm_override` / `g_rc_stick_override`；
+- 手柄 E-stop 仍最优先：收到 `F_ESTOP` 清 override、`s_need_rearm=1`、停桨。
+
+**验证（不转桨）**：`idle=0, maxout=0`，置 override + 解锁，不写 `g_fc_kick`：
+
+| 时间 | state | arm_override | kick_en | motors |
+|---|---|---|---|---|
+| 0.25 s | 1 | 1 | 1 | 0,0,0,0 |
+| 2.75 s | 1 | 1 | 1 | 0,0,0,0 |
+| **3.00 s** | **0** | **0** | **0** | **0,0,0,0** |
+
+✅ 3 秒自动上锁并清 override。
+
+**当前阻塞**：
+
+- 电池 3.92 V；第二次带桨在 4.08 V 就 BOR，**不能再拿这块电池硬跑**；
+- 第二次解锁时陀螺 `yaw=-236`，机体在偏航，不是滚转；台架可能只允许 yaw，
+  或桨/电机转向不匹配。重测前要换高倍率 1S / 限流电源，并确认台架能绕
+  **roll** 轴自由转、桨 A/B 与电机位对应。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

@@ -40,9 +40,9 @@ def main():
     args = ap.parse_args()
 
     syms = fc.load_symbols(fc.ELF)
-    need = ["g_fc_state", "g_fc_arm_req", "g_rc_arm_override",
-            "g_rc_stick_override", "fc_sp_thr", "fc_sp_yaw",
-            "fc_sp_pitch", "fc_sp_roll",
+    need = ["g_fc_state", "g_fc_arm_req", "g_fc_kick_en", "g_fc_kick",
+            "g_rc_arm_override", "g_rc_stick_override",
+            "fc_sp_thr", "fc_sp_yaw", "fc_sp_pitch", "fc_sp_roll",
             "g_gyro_used", "g_rate_sp", "g_pid_out", "g_motor_out"]
     for n in need:
         if n not in syms:
@@ -70,6 +70,11 @@ def main():
 
         rows = []
         try:
+            # Safety heartbeat: fc_step disarms after 3 s without g_fc_kick.
+            # If this script dies or the SWD link drops, the drone stops.
+            wr_sym("g_fc_kick_en", 1)
+            wr_sym("g_fc_kick", 1)
+
             # Bench mode: the handset keeps sending frames, but ignore its
             # stick/arm fields so the SWD step is not overwritten every 10 ms.
             # F_ESTOP is handled first by rc_rx.c and clears both flags.
@@ -100,6 +105,7 @@ def main():
             print("t(s)   gyro   sp   pid    M1   M2   M3   M4")
             while True:
                 now = time.time() - t0
+                wr_sym("g_fc_kick", 1)
                 if not applied and now >= step_at:
                     wr(sp_addr, args.stick)
                     applied = True
@@ -122,6 +128,7 @@ def main():
             # Always leave the drone disarmed and return the handset to normal.
             try:
                 wr(sp_addr, 0)
+                wr_sym("g_fc_kick_en", 0)
                 wr_sym("g_rc_stick_override", 0)
                 wr_sym("g_rc_arm_override", 0)
                 wr_sym("g_fc_arm_req", 2)
