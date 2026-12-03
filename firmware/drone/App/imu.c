@@ -25,6 +25,11 @@ static float s_gx_bias = 0.0f;
 static float s_gy_bias = 0.0f;
 static float s_gz_bias = 0.0f;
 
+/* Low-passed accelerometer angle (vibration rejection). */
+static float s_roll_acc_lp = 0.0f;
+static float s_pitch_acc_lp = 0.0f;
+static int   s_acc_lp_init = 0;
+
 static int16_t be16(const uint8_t *p)
 {
     return (int16_t)(((uint16_t)p[0] << 8) | p[1]);
@@ -54,7 +59,7 @@ int imu_init(void)
     i2c_write_reg8(addr, REG_PWR_MGMT_1, 0x01);   /* 时钟源 = 陀螺 X 轴 PLL */
     delay_ms(10);
     i2c_write_reg8(addr, REG_SMPLRT_DIV, 0x04);   /* 1kHz/(1+4) = 200Hz */
-    i2c_write_reg8(addr, REG_CONFIG, 0x03);       /* DLPF 41Hz，够用且噪声小 */
+    i2c_write_reg8(addr, REG_CONFIG, 0x04);   /* DLPF 20 Hz: suppress motor vibration */       /* DLPF 41Hz，够用且噪声小 */
     i2c_write_reg8(addr, REG_GYRO_CONFIG, 0x08);  /* ±500 dps */
     i2c_write_reg8(addr, REG_ACCEL_CONFIG, 0x00); /* ±2 g */
     i2c_write_reg8(addr, REG_INT_PIN_CFG, 0x02);  /* 旁路模式（以后读磁力计用） */
@@ -176,8 +181,21 @@ void imu_update(float dt)
     float pitch_acc = s_imu.pitch;
 
     if (mag > 0.7f && mag < 1.3f) {
-        roll_acc  = atan2f(ay, az) * RAD2DEG;
-        pitch_acc = atan2f(-ax, sqrtf(ay * ay + az * az)) * RAD2DEG;
+        float ra = atan2f(ay, az) * RAD2DEG;
+        float pa = atan2f(-ax, sqrtf(ay * ay + az * az)) * RAD2DEG;
+
+        /* 1.6 Hz low-pass on the accelerometer angle: motor vibration
+         * shows up as a fast oscillation here; the gyro still handles
+         * the fast attitude changes. */
+        if (!s_acc_lp_init) {
+            s_roll_acc_lp = ra;
+            s_pitch_acc_lp = pa;
+            s_acc_lp_init = 1;
+        }
+        s_roll_acc_lp  += 0.10f * (ra - s_roll_acc_lp);
+        s_pitch_acc_lp += 0.10f * (pa - s_pitch_acc_lp);
+        roll_acc  = s_roll_acc_lp;
+        pitch_acc = s_pitch_acc_lp;
     }
 
     /* 互补滤波：陀螺积分 98% + 加速度计 2% */

@@ -431,12 +431,19 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 ### 5.4 MCU 引脚定义说明
 
 > 来源：① 原理图网表解析 + ② 渲染图 + ③ `firmware/drone/Core/board.h`，三方一致。
+>
+> **运行灯语**（DS1 / DS2 / D1 / D2 的上锁、解锁、失控、事件 N 闪、复位原因）
+> 见 `docs/software/led-status.md`。
+>
+> **LED 极性**：D1（PA6/PA7）**高电平亮**；D2（PC13/PC14）**低电平亮**；DS2（PB12）高电平亮。
+> **颜色**：D1 的 G 网络（PA6）= **蓝**、R 网络（PA7）= **红**；
+> D2 的 G 网络（PC13）= **红**、R 网络（PC14）= **蓝**（两对方向相反）。
 
 | 引脚 | 复用 | 网络名 | 本工程用途 | 固件常量 |
 |---|---|---|---|---|
 | 1 | VBAT | VCCNRF | 备份域供电（接无线 LDO） | — |
-| 2 | PC13 | LED_G_R | D2 绿灯 | `LED_GR_PIN 13` |
-| 3 | PC14 | LED_R_R | D2 红灯 | `LED_RR_PIN 14` |
+| 2 | PC13 | LED_G_R | **D2 红灯（M2）**（网络名 G，实际红） | `LED_GR_PIN 13` |
+| 3 | PC14 | LED_R_R | **D2 蓝灯（M2）**（网络名 R，实际蓝） | `LED_RR_PIN 14` |
 | 4 | PC15 | E_CS0 | 扩展片选 | — |
 | 5/6 | PH0/PH1 | — | HSE 晶振（16 MHz）+ C15 104 | — |
 | **7** | **NRST** | **STM_NRST** | **复位（nRF51 P0.03 驱动 + 100 nF）** | — |
@@ -448,15 +455,15 @@ t0+  STM32 初始化 → 1 kHz 飞控循环开始
 | **13** | **PA3** | **NRF_TX** | **USART2_TX → nRF51** | `NRF_TX_PIN 2` ※ |
 | 14 | PA4 | MPU_INT | IMU 中断（当前未用） | `IMU_INT_PIN 4` |
 | **15** | **PA5** | **MOTOR4** | **TIM2_CH1，M4（左前）** | `M4_PIN 5` |
-| 16 | PA6 | LED_G_L | D1 绿灯（心跳） | `LED_GL_PIN 6` |
-| 17 | PA7 | LED_R_L | D1 红灯（事件） | `LED_RL_PIN 7` |
+| 16 | PA6 | LED_G_L | **D1 蓝灯（M4，心跳）**（网络名 G，实际蓝） | `LED_GL_PIN 6` |
+| 17 | PA7 | LED_R_L | **D1 红灯（M4，事件）**（网络名 R，实际红） | `LED_RL_PIN 7` |
 | 18/19 | PB0/PB1 | E_CS1/E_CS2 | 扩展片选 | — |
 | 20 | PB2/BOOT1 | — | 未用 | — |
 | **21** | **PB10** | **MOTOR3** | **TIM2_CH3，M3（左后）** | `M3_PIN 10` |
 | **22** | **VCAP1** | — | **内核稳压器输出，板上 C16=100 nF（应为 2.2 µF）** | — |
 | 23/47 | VSS | GND | 地 | — |
 | 24/36/48 | VDD | VCC | 数字供电 | — |
-| **25** | **PB12** | **LED_B_L** | **DS2 状态灯（高电平点亮）** | `LED_B_PIN 12` |
+| **25** | **PB12** | **LED_B_L** | **DS2 状态灯（M3，高电平点亮）** | `LED_B_PIN 12` |
 | 26/27/28 | PB13/14/15 | E_SCK/E_MISO/E_MOSI | SPI1 扩展口 | — |
 | 29 | PA8 | E_CS3 | 扩展片选 | — |
 | 31 | PA9 | USB_ID | USB OTG ID | — |
@@ -607,7 +614,7 @@ g_stage=6  i2c 扫描 (PB8/9, PB6/7, PB4/5)
 | 8 | P0.04/AIN5 | VBAT | 电池分压中点（**ADC 采样脚**） | `Core/batt.c` |
 | 9 | P0.05/AIN6 | VBAT_SINK | 分压下端（**固件输出低**，板上未直接接地） | `Core/batt.c` |
 | 11 | P0.07 | USB_CONNECTED | USB 5V 插入检测 | — |
-| 14 | P0.08 | LED_B | DS1 心跳灯（收包翻转） | `#define LED_PIN 8` |
+| 14 | P0.08 | LED_B | **DS1（M1）**状态灯：由 STM32 通过 USART2 发状态（上锁 1 Hz / 解锁常亮 / 失控 8 Hz） | `#define LED_PIN 8` |
 | 15 | P0.09 | STM_BOOT0 | 控制 STM32 启动模式 | — |
 | 25 | P0.17 | SWITCH | 板载按键 S1 | — |
 | 26 | P0.18 | — | 未连接（带 NC 标记） | — |

@@ -29,6 +29,12 @@
 #define STATUS_TX_DS    0x20
 #define STATUS_MAX_RT   0x10
 
+/* Bounded TX wait: 100 x 20us = 2ms. The old 10ms timeout could starve the
+ * lower-priority TLM/UI tasks when the RF stage was stuck. */
+#ifndef NRF_TX_WAIT_ITERS
+#define NRF_TX_WAIT_ITERS 100
+#endif
+
 const uint8_t NRF_ADDR[NRF_ADDR_LEN] = { 0x4E, 0x42, 0x50, 0x4C, 0x31 };  /* "NBPL1" */
 
 static uint8_t  s_ok = 0;
@@ -208,8 +214,8 @@ int nrf_send(const uint8_t *payload, uint8_t len)
     delay_us(15);
     CE_LOW();
 
-    /* 等发送完成，最多约 10ms */
-    for (int i = 0; i < 500; i++) {
+    /* 等发送完成，最多约 2ms（见 NRF_TX_WAIT_ITERS） */
+    for (int i = 0; i < NRF_TX_WAIT_ITERS; i++) {
         uint8_t st = reg_read(REG_STATUS);
         g_nrf_status = st;
         if (st & STATUS_TX_DS) {

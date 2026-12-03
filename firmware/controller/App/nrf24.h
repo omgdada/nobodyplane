@@ -21,7 +21,7 @@ int nrf_init(void);
 /* 读寄存器（用于自检/诊断） */
 uint8_t nrf_read_reg(uint8_t reg);
 
-/* 发送一包（阻塞等待 TX_DS，超时约 10ms）
+/* 发送一包（阻塞等待 TX_DS，超时约 2ms；见 nrf24.c NRF_TX_WAIT_ITERS）
  * 返回 0 = 发送完成，-1 = 超时/MAX_RT，-2 = 未初始化 */
 int nrf_send(const uint8_t *payload, uint8_t len);
 

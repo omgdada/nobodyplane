@@ -228,6 +228,10 @@ VARS = {
     "battramp":("g_batt_land_ramp_ms",  "u32"),
     "batthold":("g_batt_land_hold_ms",  "u32"),
     "imount":  ("g_imu_mount",    "u32"),
+    "cfgold":  ("g_cfg_save_ok",  "u32"),
+    "cfgerr":  ("g_cfg_save_err", "u32"),
+    "cfglast": ("g_cfg_last_err", "i32"),
+    "cfgload": ("g_cfg_loaded",   "u32"),
 }
 
 def addr_of(syms, key):
@@ -395,6 +399,16 @@ def main(argv):
         write_raw(syms, uid, "g_fc_arm_req", 2)
         time.sleep(0.3)
         print("已上锁")
+        return 0
+    if c == "save":
+        # Disarm first: the flash sector erase stalls the MCU for ~250 ms.
+        write_raw(syms, uid, "g_fc_arm_req", 2)
+        time.sleep(0.5)
+        write_raw(syms, uid, "g_cfg_save_req", 1)
+        time.sleep(2.0)
+        read_var(syms, uid, "cfgold")
+        read_var(syms, uid, "cfgerr")
+        read_var(syms, uid, "cfgload")
         return 0
     if c == "thr":
         return write_var(syms, uid, "thr", args[1])

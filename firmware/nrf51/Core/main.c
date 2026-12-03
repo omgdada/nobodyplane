@@ -397,6 +397,21 @@ int main(void)
         }
         uart_poll();
 
+        /* DS1 (P0.08): drone state sent by the STM32 over USART2.
+         *   1=armed solid, 4=failsafe 8 Hz, 0=disarmed 1 Hz,
+         *   no valid state for >1 s -> 0.5 Hz heartbeat. */
+        if (g_drone_state_ok && (int32_t)(now - g_drone_state_ms) < 1000) {
+            if (g_drone_state == 1) {
+                gpio_out(LED_PIN, 1);
+            } else if (g_drone_state == 4) {
+                gpio_out(LED_PIN, (now / 125u) & 1u);
+            } else {
+                gpio_out(LED_PIN, (now / 500u) & 1u);
+            }
+        } else {
+            gpio_out(LED_PIN, (now / 1000u) & 1u);
+        }
+
         g_counter++;
         g_radio_state = NRF_RADIO->STATE;
 
@@ -459,7 +474,6 @@ int main(void)
                 for (int i = 0; i < 16; i++) {
                     g_last_payload[i] = s_pkt[i];
                 }
-                NRF_GPIO->OUT ^= (1u << LED_PIN);
             } else {
                 g_crc_bad++;
             }

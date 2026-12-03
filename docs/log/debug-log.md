@@ -1791,6 +1791,380 @@ volatile uint32_t g_imu_mount = 1;  /* 1 = 绕 X 翻转（芯片朝下，X 仍�
 
 ---
 
+## 52. 机体固件 FreeRTOS 化：控制环 845 Hz → 1 kHz（2026-12-02）
+
+**目标**：只改机体 F411；手柄和 nRF51 保持裸机。
+
+**内核**：本机 STM32Cube F1 包里的 FreeRTOS（内核 + `portable/GCC/ARM_CM4F` + `heap_4`），
+vendor 到 `firmware/drone/vendor/freertos/`，不依赖网络。
+
+### 任务
+
+| 任务 | 优先级 | 周期 | 工作 |
+|---|---|---|---|
+| `ctl` | 7 | 1 kHz（TIM3 通知） | `fc_step` / `motor_tick` / 定时停桨 |
+| `rc` | 6 | 1 kHz | USART1 RC + CLI + `rc_rx_tick` |
+| `imu` | 5 | 100 Hz | `imu_update(0.01)`（软件 I2C） |
+| `batt` | 4 | 1 kHz 轮询 | `batt_tick` |
+| `tlm` | 3 | 20 Hz | `gcs_tick` / `tlm_tick` / 5 s 状态 |
+| `led` | 2 | 10 Hz | 状态灯 / 自检 |
+| `mon` | 1 | 1 Hz | 6 个心跳 + `wdg_kick` |
+
+### 关键改动
+
+- `clock.c`：删掉应用自己的 `SysTick_Handler`；`millis()` 改成 `xTaskGetTickCount()`；
+  初始化阶段的 `delay_ms()` 改用 **DWT 周期计数器**（调度器启动前 SysTick 还没跑）。
+- `main.c`：主循环拆成任务；TIM3 1 kHz 中断里 `vTaskNotifyGiveFromISR` 唤醒控制任务。
+- `main.c` 再拆出 `App/app_tasks.c` + `app_tasks.h`、`App/cli.c` + `cli.h`、
+  `Core/status.c` + `status.h`；`main.c` 只剩 **176 行**（初始化 + `main()` + fault handlers）。
+- 三块板非 `main.c` 的每个 `.c` 都补齐同名 `.h`：新增 `i2c_probe.h`、`i2c_soft.h`
+  （`i2c.c` / `i2c_soft.c` 共用 `i2c.h` 接口）。审计结果：missing = 0。
+- **F411 没有 TIM6/TIM7**（`stm32f411xe.h` 未定义），所以用空闲的 **TIM3**。
+- 看门狗：`mon` 任务只有 6 个心跳都变化才 `wdg_kick()`；任一任务卡死 → 复位。
+
+### 踩的坑
+
+| 现象 | 原因 | 修法 |
+|---|---|---|
+| 控制环只有 **845 Hz** | `imu_update()` 放在控制任务里，软件 I2C 每次约 1.5 ms，吃掉 1 kHz 通知 | IMU 拆成独立 100 Hz 任务（优先级 5） |
+| 编译报 `TIM6` 未定义 | F411 没有基本定时器 TIM6 | 改用 TIM3 |
+| `delay_ms()` 卡死 | 原来依赖 `s_tick`，SysTick 已归 FreeRTOS | 改 DWT 周期计数器 |
+
+### 实测
+
+| 计数器 | 增量 / 秒 |
+|---|---|
+| `g_fc_loops` | **1021** |
+| `g_hb_ctl` | **1023** |
+| `g_hb_rc` | **1023** |
+| `g_hb_imu` | **102** |
+| `g_hb_batt` | **716**（够排空 USART2，电池帧 5 Hz） |
+| `g_hb_tlm` | **52** |
+| `g_hb_led` | **103** |
+
+有线链路正常：`帧=450 超时=0`；IMU 正常：`roll=0 pitch=-5`。
+
+### 注意
+
+- 当前电池 **2.62 V**，上次复位原因仍是 **BOR**。电机测试前必须充电。
+- 控制周期从 ~954 Hz 变成精确 1 kHz，PID 增益可能要微调。
+- 完整说明见 `docs/software/freertos.md`。
+
+---
+
+## 53. RTOS 台架复验 + 电机振动定位（2026-12-02）
+
+**电池**：4.10 V / 91%，BOR 后重新上电。
+
+### 台架结果（`IMU_SOFT=1` + FreeRTOS）
+
+| 测试 | 结果 |
+|---|---|
+| 自稳低头 | pitch +19° → **M3=306、M4=524**，M1/M2=160 ✅ |
+| 自稳右滚 | roll +35° → **M1=501、M4=523**，M2/M3=160 ✅ |
+| 翻转保护 | 47° → **DISARM**、四路 0、`fliptrig=1` ✅ |
+| P 项（sim 2，+50°/s） | `gyro=+50`、`pid=-50`、`M1/M4=204`、`M2/M3=160` ✅ |
+
+> **sim 模式注意**：模拟陀螺积分到 90°，会触发翻转保护。
+> 做 PID 台架测试要先 `flipen 0`，测完恢复 `flipen 1`。
+
+### 电机振动导致角度漂移
+
+| 状态 | roll | pitch |
+|---|---|---|
+| 上锁（电机停） | -0.4° | -4.2° |
+| idle 120‰ | +1.9° | -3.9° |
+| idle 160‰ | +3.4° | -6.4° |
+| idle 200‰ | +5.1° | -7.2° |
+
+- 陀螺零偏随电机从 ~0 变到 **~1°/s**；加速度计 `ax` 从 0.07 g 变到 0.21 g。
+- 已做：DLPF **41 → 20 Hz**；加速度角加 **1.6 Hz 低通**；台架 idle 降到 **160‰**。
+- 静态安装零点：`trimr=0`、`trimp=+5.1`（电机停时 `roll=0.13°、pitch=-5.11°`）。
+- 但怠速下角度仍漂 **2~4°**，静态零点压不住；飞行前必须做机械减振：
+  芯片朝上、厚软泡棉、模块不碰机架、VCC 并 10 µF。
+
+### 当前设置
+
+```
+sim=0  flipen=1  stab=1  kp=2  ki=0  kd=0  idle=160  trimr=0  trimp=5.1
+```
+
+已上锁，电机 0。
+
+### 下一步
+
+1. 机械减振后复测：idle 160 下 roll/pitch 漂移 **<1.5°**。
+2. 按 `fc-framework.md` §5 调 PID：先 P，再加 Kd（Kp/100），最后少量 Ki。
+3. 调参时 `maxout 200` 限幅，防止突然大幅动作。
+
+---
+
+## 54. 参数掉电保存：Flash 配置页（2026-12-02）
+
+**需求**：trim / idle / PID / 保护参数复位/掉电后自动恢复，不用每次重写。
+
+**实现**：
+
+| 项 | 值 |
+|---|---|
+| 扇区 | **3**（`0x0800C000`，16 KB） |
+| 格式 | magic `NBPC` + version + size + 参数 + **CRC32** |
+| 保存命令 | `python tools\fc.py save`（先上锁）或串口 `save` |
+| 恢复 | 启动时 `cfg_load()`，校验通过则覆盖默认值 |
+| 诊断 | `cfgold` / `cfgerr` / `cfglast` / `cfgload` |
+
+### 踩坑
+
+| 现象 | 原因 | 修法 |
+|---|---|---|
+| 只写进第一个字（magic），后面全 `FF` | F4 每个字需要**单独的 PG 脉冲**，不能整段一直置 PG | 每个字 `CR |= PG` → 写 → `CR &= ~PG` |
+| 一直报 -3（编程失败） | 只等 `EOP` 不可靠；EOP 可能早于 BSY 清零，第二字在忙时被丢 | 只等 **BSY**，最后用 `memcmp` 读回校验 |
+| 擦除/编程被任务打断 | 高优先级任务在字之间抢占 | 编程循环 `__disable_irq()` + `__DSB()` |
+
+> 先用 STM32CubeProgrammer 直接写 `0x0800C000` 76 字节，能成功 →
+> 排除硬件/扇区写保护，确定是代码序列问题。
+
+### 验证
+
+1. 写入测试值 `trim=-1.5/4.5、idle=170、kp=1.5` → `save` → `cfgold=1`；
+2. 复位 → `cfgload=1`，四个值全部恢复；
+3. 写回正式值 `trim=0/5.1、idle=160、kp=2、ki=0、kd=0、maxout=400、flipen=1、stab=1、imount=1` → `save`；
+4. 再复位 → `cfgload=1`，值保持；状态显示 `自稳=1、翻转保护=开、限幅=400、怠速=160`。
+
+固件 `text 35,880 B`，距扇区 3 还有约 12 KB 余量。
+
+文档：`docs/software/config.md`。
+
+---
+
+## 55. 机体 LED 状态表：DS1 / D2 启用（2026-12-02）
+
+**改动**：
+
+- **D2**（PC13 绿 / PC14 红，STM32 本地，`status.c`）：
+  - 上锁 = 绿 1 Hz
+  - 解锁 = 绿常亮
+  - 失控 = 红常亮
+- **DS1**（nRF51 P0.08）：
+  - STM32 每 200 ms 通过 USART2 发 `AA 55 01 10 <state> <crc>`；
+  - nRF51 解析后：上锁 1 Hz、解锁常亮、失控 8 Hz；
+  - 1 秒没收到状态帧 → 0.5 Hz 心跳兜底；
+  - 去掉了原来“每收一个 RF 包翻转 DS1”的逻辑。
+- DS2（PB12 蓝）仍是 `g_fc_state != 0` 常亮；**失控和锁定都常亮**，要靠 D2 红/DS1 8 Hz 区分。
+- 物理位置（用户实测）：**M1=DS1，M2=D2，M3=DS2，M4=D1**；灯表已按电机标注，排查时按电机找灯。
+
+**完整表**：`docs/software/led-status.md`（灯位/电平/上锁/解锁/失控/事件 N 闪/复位原因/故障处理/强制测试）。
+
+> ⚠️ DS1 的新灯语需要把 **nRF51 固件**也重烧；D2 已在当前机体固件里生效。
+
+**踩坑**：nRF51 的 UART 原来只调了 `TASKS_STARTTX`，**没调 `TASKS_STARTRX`**，
+所以状态帧永远收不到（`g_drone_state_ok=0`，DS1 停在 0.5 Hz 兜底）。
+补上 `TASKS_STARTRX` 后，`g_drone_state_ok` 以 **5 Hz** 增长，DS1 按状态显示。
+
+**踩坑 2（PA6 常亮）**：D1 的实际颜色是 **PA6=蓝（心跳）、PA7=红（事件）**，
+且 D1 **高电平亮**、D2 **低电平亮**。`led.c active_low()` 原来把“所有非蓝灯”都按低电平处理，
+导致空闲时把 PA6 拉高、蓝灯常亮。改成只对 D2 取反，并把心跳/事件角色恢复到 PA6/PA7 后，
+PA6 只在心跳双闪时亮，PA7 红灯只在事件时闪。
+
+---
+
+## 56. 有线链路“0 字节”根因：软件 I2C 初始化误改 PB3（2026-12-02）
+
+**现象**：手柄 100 Hz 发帧、DS2 常亮，机体 `g_rc_frames` 停在 15 不再增长，
+`g_uart_rx_bytes=0`，`g_uart_ovf=3330`，`g_rc_crc_err=0`。一度怀疑 J1 pin6↔P1 pin6 断线。
+
+**根因**：`Core/i2c_soft.c` 的 `i2c1_init()` 想只把 PB4/PB5 设成输入，却写成
+
+    GPIOB->MODER &= ~(PIN_MASK * 3u);      /* PIN_MASK = (1<<5)|(1<<4) = 0x30 */
+
+`0x30 * 3 = 0x90`，清掉的是 **bit7（PB3 的 MODER 高位）**和 bit4，PB3 从 `10`（AF）
+变成 `00`（输入）。`imu_init()` 在 `uart_init()` 之后调用 `i2c1_init()`，于是
+UART1_RX 被永久断开。
+
+**证据**：
+
+| 项目 | 修复前 | 修复后 |
+|---|---|---|
+| `GPIOB->MODER` | `0x0120A000`（PB3=00） | `0x0120A080`（PB3=10） |
+| `GPIOB->AFR[0]` | `0x22007000`（PB3=AF7） | 不变 |
+| `g_uart_rx_bytes` | 0（且只统计 CLI 字节） | **+1600/s**（含 RC 帧） |
+| `g_rc_frames` | 15，停住 | **+100/s** |
+| `g_rc_crc_err` | 0 | 0 |
+
+启动窗口（`uart_init()` 到 `imu_init()` 之间约 2 s）能收，所以环形缓冲溢出
+3330 字节；`i2c1_init()` 一执行就彻底断。调度器启动后把缓冲里的 240 字节
+解析成 15 帧，正好对上 `g_rc_frames=15`。
+
+**修复**：
+
+1. `i2c_soft.c` 只清 PB4/PB5：
+   `GPIOB->MODER &= ~((3u << (SCL_PIN*2)) | (3u << (SDA_PIN*2)));`
+   并把 PUPDR 先清后置（01 = 上拉）。
+2. `g_uart_rx_bytes` 从 `cli_feed()` 移到 `USART1_IRQHandler()`，
+   现在统计**所有** RX 字节；以前 RC 帧字节被 `rc_rx_byte()` 消费，根本不进这个计数器，
+   所以它长期为 0，是这次误判的直接原因。
+
+**验证**：2 秒窗口 `g_uart_rx_bytes +3216`（1600 B/s）、`g_rc_frames +201`
+（100 帧/s）、`g_rc_crc_err +0`、`g_rc_thr=1000`、`g_rc_flags=0`（手柄未解锁）。
+
+> 教训：任何 `GPIOx->MODER` 的读改写都必须用 `3u << (pin*2)` 逐脚算掩码，
+> 不要用“引脚位掩码 × 3”这种写法——它清的是相邻的 MODER 位。
+
+---
+
+## 57. 手柄固件迁移到 FreeRTOS（2026-12-02）
+
+**目标**：手柄和机体统一用 FreeRTOS，主循环拆成任务；不改变摇杆/按键/OLED/TLM/RC 协议。
+
+**内核**：FreeRTOS **V10.3.1** + `portable/GCC/ARM_CM3`，来自本机 STM32Cube F1 包
+（`STM32Cube_FW_F1_V1.8.6/.../FreeRTOS/Source`），和机体 `vendor/freertos` 同一版本。
+heap_4，**8 KB**；配置 `Core/FreeRTOSConfig.h`（72 MHz、1 kHz tick）。
+
+**任务**：
+
+| 任务 | 优先级 | 周期 | 栈（字） | 工作 |
+|---|---|---|---|---|
+| `input` | **6** | 100 Hz | 128 | 摇杆 + 按键 + 解锁组合键 + 切页 + 急停 |
+| `rc` | 5 | 1 kHz | 192 | 每 10 ms 发一帧：先 UART，再 nRF；M1/M2/M3 诊断 |
+| `tlm` | 4 | 100 Hz | 128 | 排空 USART1 RX，解析机体 TLM |
+| `ui` | 3 | 10 Hz | 256 | OLED 四页绘制 + SPI2 刷新 |
+| `led` | 2 | 50 Hz | 128 | DS2/DS3/蜂鸣器 |
+| `log` | 1 | 2 Hz | 256 | `g_log_tx=1` 时打印调试行 |
+| `mon` | 1 | 1 Hz | 256 | 任务心跳监视（只打印，不复位） |
+| idle | 0 | — | 64 | FreeRTOS 空闲任务 |
+
+**文件变化**：
+
+| 文件 | 变化 |
+|---|---|
+| `Core/main.c` | 只保留 GPIO + 外设初始化 + `main()`；删掉主循环/绘制 |
+| `Core/clock.c` | 删掉自定义 SysTick；`millis()` = `xTaskGetTickCount()`；`delay_ms()` 调度前 DWT、调度后 `vTaskDelay()` |
+| `Core/uart.c` | 新增 512 B TX 环形缓冲 + TXE 中断；`uart_write_buf()` 关中断一次性入队 16 B |
+| `App/app_tasks.c` | 新增 `input` / `tlm` / `log` / `mon` + 任务创建 + FreeRTOS hooks |
+| `App/app_state.c` | 新增共享状态（arm/page/rf_mode/estop/心跳/CONFIG 缓存） |
+| `App/rc_tx.c` | 新增 1 kHz RC 任务；先 UART 后 nRF；M1/M2/M3 诊断 |
+| `App/ui.c` | 从 `main.c` 搬出 4 个 OLED 页面 |
+| `App/led.c` | 从 `main.c` 搬出 DS2/DS3/蜂鸣器 |
+| `vendor/freertos/` | 新增 V10.3.1 内核 + ARM_CM3 端口 |
+
+**关键修正**：
+
+1. **时钟冲突**：裸机 `clock.c` 自己定义了 `SysTick_Handler`，FreeRTOS 端口也要定义；
+   删掉裸机版，`millis()` 改用 `xTaskGetTickCount()`，否则链接冲突/时基错乱。
+2. **UART TX 不能阻塞**：原来 `uart_write_byte()` 死等 TXE，16 字节帧 1.39 ms；
+   改成 512 B 环形缓冲 + TXE 中断。RC 帧用 `uart_write_buf()` **原子入队**，
+   防止 2 Hz 日志在 16 字节中间插进来，导致机体 CRC 错。
+3. **nRF 不能拖死低优先级任务**：`nrf_send()` 超时从 500×20 µs（10 ms）降到
+   100×20 µs（**2 ms**，`NRF_TX_WAIT_ITERS`）。RC 任务仍先发 UART，再发 nRF。
+4. **SPI1 竞争**：UI 原来直接 `nrf_read_reg(0x00)`，会和 RC 任务的 `nrf_send()`
+   抢 SPI1。改成 `rc` 任务维护 `g_nrf_config` 缓存，UI 只读缓存。
+5. **栈**：`mon`/`log` 用 `vsnprintf`，栈从 128 字提到 256 字；heap 8 KB
+   总栈约 4.9 KB，加 TCB/idle 约 5.9 KB，余量约 2 KB。
+
+**实测（5 秒窗口，2026-12-02）**：
+
+| 计数器 | 增量/秒 | 期望 |
+|---|---|---|
+| `g_hb_input` | 100.4 | 100 |
+| `g_hb_rc` | 1004 | 1000 |
+| `g_hb_tlm` | 100.4 | 100 |
+| `g_hb_ui` | 10 | 10 |
+| `g_hb_led` | 50.2 | 50 |
+| `g_hb_log` | 2 | 2 |
+| `g_hb_mon` | 1 | 1 |
+| `g_tx_bytes` | 1606 B/s | 1600 |
+| `g_rx_bytes` | 1201 B/s | TLM + 机体日志 |
+| `g_tx_drop` / `g_rx_err` | 0 / 0 | 0 |
+| 机体 `g_rc_frames` | 99.5 帧/s | 100 |
+| 机体 `g_rc_crc_err` | 0 | 0 |
+
+**尺寸**：text **18,200 B**，data 100 B，bss **13,108 B**（含 8 KB heap），
+F103C8 的 64 KB flash / 20 KB RAM 都够。
+
+**待人工确认**：OLED 四个页面画面、KEY_R 长按切页、KEY_L+KEY_R 3 秒解锁、
+左摇杆急停。任务和串口链路已用 SWD 计数器验证。
+
+> 迁移没有改 `stick.c` / `keys.c` / `oled.c` / `tlm.c` / `rc.c` / `nrf24.c`
+> 的算法，只改“谁来调用、什么时候调用”。
+
+---
+
+## 58. 手柄 RTOS 按机体标准复审：补 IWDG + 优先级 7..1（2026-12-03）
+
+**起因**：手柄 RTOS 初版的任务/时钟/UART/ hooks 已对齐机体，但逐项对照后发现
+4 个差距：
+
+| 项 | 机体 | 手柄初版 | 处理 |
+|---|---|---|---|
+| 看门狗 | `mon` 只在 6 个心跳都变化时 `wdg_kick()` | 只打印心跳停顿，无 IWDG | 新增 `App/wdg.c` |
+| 任务优先级 | 7..1 一一对应 | `log`/`mon` 都在 1 | 改为 7..1 |
+| 复位原因 | 读 `RCC->CSR`，LED 闪 N 次 | 无 | `g_reset_cause` + 启动日志 |
+| 堆余量 | 启动打印 `xPortGetFreeHeapSize()` | 无 | 补打印 |
+| 互斥量 | `configUSE_MUTEXES=1` | 0 | 改为 1（暂未使用） |
+
+**IWDG 设计**（和机体“首次解锁才启动”一致）：
+
+- `input` 任务在组合键把 `g_armed_latch` 置 1 时调用 `wdg_start()`；
+- `IWDG->PR=4`（LSI/64 ≈ 625 Hz），`RLR=1250` → **2 s**；
+- `mon` 每秒检查 `input/rc/tlm/ui/led/log` 六个心跳，全部变化才 `wdg_kick()`；
+- 任一任务停 → 不喂狗 → 约 2 s 后手柄复位；复位后 `g_armed_latch=0`，
+  手柄重新发 `F_ARM=0`，机体随之停桨；
+- 台架调试：解锁前用 SWD 把 `g_wdg_enable` 写 0，IWDG 就不会启动
+  （启动后无法关闭，和机体一样）。
+
+**优先级**：
+
+| 任务 | 旧 | 新 |
+|---|---|---|
+| `input` | 6 | **7** |
+| `rc` | 5 | **6** |
+| `tlm` | 4 | **5** |
+| `ui` | 3 | **4** |
+| `led` | 2 | **3** |
+| `mon` | 1 | **2** |
+| `log` | 1 | **1** |
+
+`mon` 放在 `log` 之上：看门狗监视不应被可选日志拖住；`log` 仍能跑（实测 2 Hz）。
+
+**复位原因**：`main()` 第一件事读 `RCC->CSR`，写 `g_reset_cause` 后清 `RMVF`：
+
+| 值 | 原因 |
+|---|---|
+| 1 | POR/PDR |
+| 2 | PIN（NRST） |
+| 4 | **IWDG** |
+| 5 | SFT（软件复位，ST-Link `-rst` 常见） |
+| 6 | WWDG |
+
+**验证（2026-12-03，烧录后 5 秒窗口）**：
+
+| 计数器 | 增量/秒 | 判断 |
+|---|---|---|
+| `g_hb_input` | 100.4 | ✅ |
+| `g_hb_rc` | 1004 | ✅ |
+| `g_hb_tlm` | 100.6 | ✅ |
+| `g_hb_ui` | 10 | ✅ |
+| `g_hb_led` | 50.2 | ✅ |
+| `g_hb_log` | 2 | ✅ |
+| `g_hb_mon` | 1 | ✅ |
+| `g_tx_bytes` | 1606 B/s | ✅ |
+| `g_rx_bytes` | 1201 B/s | ✅ |
+| `g_tx_drop` | 0 | ✅ |
+| `g_wdg_on` / `g_wdg_kicks` | 0 / 0（上锁） | ✅ 首次解锁才启动 |
+| `g_reset_cause` | 5（ST-Link 软复位） | ✅ |
+
+尺寸：text **18,624 B**，data 104 B，bss **13,120 B**（含 8 KB heap）。
+
+**还没做**：
+
+1. IWDG 的“首次解锁启动/喂狗”要在真实解锁时确认（安全做法：按住左摇杆
+   E-stop + `KEY_L`+`KEY_R` 3 秒，机体收到 `F_ESTOP` 不会转，手柄侧
+   `g_wdg_on` 应变 1、`g_wdg_kicks` 每秒 +1）；
+2. 栈高水位未测（`configCHECK_FOR_STACK_OVERFLOW=2` 已开）；
+3. OLED 四页/按键/组合键仍需人工确认。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

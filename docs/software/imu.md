@@ -231,11 +231,11 @@ cd firmware\drone
 
 | 构建 | 使用的 I2C | 引脚 | 体积（text） |
 |---|---|---|---|
-| `make`（默认） | 硬件 I2C1 | PB8/PB9 | 26,756 B |
-| `make IMU_SOFT=1` | 软件模拟 I2C | **PB4/PB5** | 25,772 B |
+| `make`（默认） | 硬件 I2C1 | PB8/PB9 | 37,104 B（FreeRTOS 版） |
+| `make IMU_SOFT=1` | 软件模拟 I2C | **PB4/PB5** | 36,124 B（FreeRTOS 版） |
 
-> **已预构建（2026-11-27）**：`firmware/drone/prebuilt/drone-imu-soft.hex`
-> 就是 `IMU_SOFT=1` 的产物（25,772 B text）。模块到货后可以直接烧，不必先编译：
+> **已预构建（2026-12-03，FreeRTOS 版）**：`firmware/drone/prebuilt/drone-imu-soft.hex`
+> 就是当前 `IMU_SOFT=1` 的产物（36,124 B text / 36,352 B bin）。直接烧，不必先编译：
 >
 > ```powershell
 > python -m pyocd flash -t stm32f411ce -u 52FF70067572554905300867 `
@@ -243,7 +243,7 @@ cd firmware\drone
 > ```
 >
 > ⚠️ `make clean` 会删掉 `build/` 目录，所以预构建产物放在 **`prebuilt/`**（不会被清）。
-> 默认构建仍是板载 I2C1，`build/drone.hex` 始终对应"板载那颗芯片"的版本，别混。
+> `build/` 里的产物取决于最后一次构建参数：带 `IMU_SOFT=1` 就是外挂模块版，不带就是板载 MPU9250 版，别混。
 
 > **已修的坑（2026-11-26）**：`IMU_SOFT=1` 原本链接失败——
 > `main.c` 无条件调用 `i2c_bb_scan2()`，而该函数只在 `i2c.c` 里；
@@ -271,7 +271,7 @@ cd firmware\drone
 |---|---|---|
 | `PWR_MGMT_1` (0x6B) | 0x80 → 0x01 | 软复位，然后时钟源 = 陀螺 X 轴 PLL |
 | `SMPLRT_DIV` (0x19) | 0x04 | 1 kHz / 5 = **200 Hz** |
-| `CONFIG` (0x1A) | 0x03 | DLPF **41 Hz** |
+| `CONFIG` (0x1A) | 0x04 | DLPF **20 Hz**（2026-12-02 为抑制电机振动从 41 Hz 降低） |
 | `GYRO_CONFIG` (0x1B) | 0x08 | 量程 **±500 °/s**（65.5 LSB/(°/s)） |
 | `ACCEL_CONFIG` (0x1C) | 0x00 | 量程 **±2 g**（16384 LSB/g） |
 | `INT_PIN_CFG` (0x37) | 0x02 | 旁路模式（本方案不用） |
@@ -284,7 +284,7 @@ cd firmware\drone
 | 温度 | `raw/333.87 + 21.0` ℃ |
 | 角度（加速度） | `roll = atan2(ay, az)`；`pitch = atan2(-ax, √(ay²+az²))` |
 | 有效性判断 | 加速度模长在 **0.7~1.3 g** 才用它算角度（运动中不采信） |
-| 融合 | **互补滤波**：`angle = 0.98×(angle + gyro·dt) + 0.02×angle_acc` |
+| 融合 | **互补滤波**：加速度角先经 **1.6 Hz 低通**（抑振），再 `angle = 0.98×(angle + gyro·dt) + 0.02×angle_acc` |
 | 调用频率 | 主循环每 **10 ms** 一次（`imu_update(0.01f)`）→ 100 Hz |
 | 零偏 | 启动时静止采 300 次求平均，之后从陀螺读数里减掉 |
 
@@ -292,6 +292,12 @@ cd firmware\drone
 > 模块是**芯片朝下**装的，固件用 `g_imu_mount=1`（绕 X 翻转）做轴向补偿；
 > `python tools\fc.py imount` 可读写（0=朝上，1=绕 X 翻，2=绕 Y 翻，3=绕 Z 转 180°）。
 > MPU6050 的温度公式也已修正为 `raw/340 + 36.53`。
+
+> ⚠️ **2026-12-02 振动实测**：电机一转，陀螺零偏从 ~0 变到 **~1°/s**，
+> 加速度计 `ax` 从 0.07 g 变到 0.21 g；idle 160‰ 时角度漂 **2~4°**。
+> DLPF 20 Hz + 1.6 Hz 低通只能减轻，**根治要机械减振**：
+> 模块芯片朝上、厚软泡棉、不碰机架、VCC 并 10 µF。
+> 详细数据见 `docs/log/debug-log.md` #53。
 
 ---
 

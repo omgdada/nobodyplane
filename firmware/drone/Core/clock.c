@@ -1,5 +1,7 @@
 #include "clock.h"
 #include "stm32f4xx.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 /* 目标主频，可以在命令行覆盖：make CFLAGS+=-DCLK_MHZ=48
  *   16  = 只用内部 HSI，不开 PLL（最保险）
@@ -9,8 +11,8 @@
 #define CLK_MHZ 16
 #endif
 
-static volatile uint32_t s_tick = 0;
 static uint32_t s_hz = 16000000u;
+static void dwt_init(void);
 
 /* 每个主频对应的 PLLN 和 Flash 等待周期（VOS1，2.7~3.6V） */
 #if   CLK_MHZ == 16
@@ -104,6 +106,8 @@ void clock_init(void)
 #else
     s_hz = 16000000u;   /* HSI */
 #endif
+
+    dwt_init();
 }
 
 uint32_t clock_get_hz(void)
@@ -111,24 +115,30 @@ uint32_t clock_get_hz(void)
     return s_hz;
 }
 
-void systick_init(void)
+/* DWT cycle counter is used by delay_ms() before the FreeRTOS scheduler
+ * starts (SysTick belongs to FreeRTOS, so there is no millis() yet). */
+static void dwt_init(void)
 {
-    SysTick_Config(s_hz / 1000u);
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
-void SysTick_Handler(void)
-{
-    s_tick++;
-}
-
+/* FreeRTOS owns SysTick (1 kHz tick, see FreeRTOSConfig.h).
+ * xTaskGetTickCount() is the 1 ms timebase used by the rest of the firmware.
+ * Before vTaskStartScheduler() it returns 0, which is fine for the init code. */
 uint32_t millis(void)
 {
-    return s_tick;
+    return (uint32_t)xTaskGetTickCount();
 }
 
+/* Busy-wait delay based on the DWT cycle counter. Used during init,
+ * before the FreeRTOS scheduler (and therefore before millis() works). */
 void delay_ms(uint32_t ms)
 {
-    uint32_t start = s_tick;
-    while ((s_tick - start) < ms) {
+    uint32_t start = DWT->CYCCNT;
+    uint32_t cycles = (s_hz / 1000u) * ms;
+    while ((DWT->CYCCNT - start) < cycles) {
+        __asm volatile("nop");
     }
 }

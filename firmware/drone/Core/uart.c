@@ -5,6 +5,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+/* 调试锚点：USART1 收到的总字节数（含 RC 帧 + CLI） */
+volatile uint32_t g_uart_rx_bytes = 0;
 /* 调试锚点：串口收到的"坏字节"数量（帧错误/噪声/溢出） */
 volatile uint32_t g_uart_err = 0;
 /* 环形缓冲区满导致的丢字节数（说明主循环太久没来取） */
@@ -62,6 +64,7 @@ void USART1_IRQHandler(void)
     /* ---- RX：读 DR 会同时清 RXNE / ORE / FE / NE / PE ---- */
     if (sr & (USART_SR_RXNE | USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)) {
         uint8_t b = (uint8_t)(USART1->DR & 0xFF);
+        g_uart_rx_bytes++;              /* total bytes, RC frames included */
         if (sr & (USART_SR_ORE | USART_SR_FE | USART_SR_NE | USART_SR_PE)) {
             g_uart_err++;
         }

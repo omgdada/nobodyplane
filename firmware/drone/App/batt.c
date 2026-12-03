@@ -169,6 +169,25 @@ static void usart2_init(void)
     NVIC_EnableIRQ(USART2_IRQn);
 }
 
+/* Send the FC state to the nRF51 so it can drive DS1 (P0.08).
+ * Called at 5 Hz from batt_tick(); the USART2 TX is otherwise idle. */
+void batt_send_state(uint8_t state)
+{
+    uint8_t f[6];
+    f[0] = 0xAA;
+    f[1] = 0x55;
+    f[2] = 1;               /* LEN */
+    f[3] = 0x10;            /* TYPE = state */
+    f[4] = state;           /* 0=disarmed, 1=armed, 4=failsafe */
+    f[5] = crc8(&f[2], 3);
+
+    for (int i = 0; i < 6; i++) {
+        while ((USART2->SR & USART_SR_TXE) == 0) {
+        }
+        USART2->DR = f[i];
+    }
+}
+
 /* 每次 RXNE 或错误中断：把字节放进环形缓冲，主循环慢慢解析。 */
 void USART2_IRQHandler(void)
 {
@@ -357,6 +376,13 @@ void batt_init(void)
 
 void batt_tick(uint32_t now_ms)
 {
+    /* 0. 每 200 ms 把飞控状态发给 nRF51，用来驱动 DS1（P0.08） */
+    static uint32_t s_state_ms = 0;
+    if ((now_ms - s_state_ms) >= 200u) {
+        s_state_ms = now_ms;
+        batt_send_state((uint8_t)g_fc_state);
+    }
+
     /* 1. 解析中断缓冲里的字节 */
     while (s_rx_tail != s_rx_head) {
         uint8_t b = s_rxbuf[s_rx_tail];

@@ -25,10 +25,15 @@ static int pin_of(int id)
     }
 }
 
-/* 极性：蓝色 LED 是高电平点亮，其余 4 颗是共阳极，引脚拉低才亮 */
+/* Polarity measured on the board:
+ *   DS2 (PB12, LED_B)   : active high
+ *   D1  (PA6/PA7)       : active high
+ *   D2  (PC13/PC14)     : active low (VCC -> LED -> pin)
+ * The net names LED_G_x / LED_R_x are inverted vs. the actual colors.
+ */
 static int active_low(int id)
 {
-    return id != LED_B;
+    return (id == LED_GR || id == LED_RR);
 }
 
 void led_init(void)
@@ -44,7 +49,7 @@ void led_init(void)
         p->OTYPER &= ~(1u << pin);                                          /* 推挽 */
         p->OSPEEDR = (p->OSPEEDR & ~(3u << (pin * 2)));                     /* 低速 */
         p->PUPDR   = (p->PUPDR   & ~(3u << (pin * 2)));
-        /* 默认全灭：蓝色拉低，其余（共阳极）拉高 */
+        /* 默认全灭：高电平点亮的拉低，低电平点亮的（D2）拉高 */
         if (active_low(i)) {
             p->BSRR = (1u << pin);
         } else {
@@ -53,7 +58,7 @@ void led_init(void)
     }
 }
 
-/* 极性：蓝色 LED 是高电平点亮，其余 4 颗是共阳极，引脚拉低才亮 */
+/* 极性见 active_low()：D1/DS2 高亮，D2 低亮。 */
 void led_set(LedId id, int on)
 {
     if (id < 0 || id >= LED_COUNT) {

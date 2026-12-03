@@ -52,16 +52,16 @@
 #define SOFT_I2C_SCL_PIN 5
 #define SOFT_I2C_SDA_PIN 4
 
-/* ---------------- 指示灯（5 颗） */
-#define LED_B_PORT  GPIOB      /* 状态灯 DS2（红），实测 PB12 正确（原理图文字层有歧义） */
+/* ---------------- 指示灯（5 颗，括号内是电机位置） */
+#define LED_B_PORT  GPIOB      /* DS2/M3 蓝，PB12 高电平亮 */
 #define LED_B_PIN   12
-#define LED_GL_PORT GPIOA      /* 左绿 */
+#define LED_GL_PORT GPIOA      /* D1/M4 蓝，PA6 高电平亮（心跳） */
 #define LED_GL_PIN  6
-#define LED_RL_PORT GPIOA      /* 左红 */
+#define LED_RL_PORT GPIOA      /* D1/M4 红，PA7 高电平亮（事件） */
 #define LED_RL_PIN  7
-#define LED_GR_PORT GPIOC      /* 右绿（PC13 在 VBAT 域，只适合点灯） */
+#define LED_GR_PORT GPIOC      /* D2/M2 红，PC13 低电平亮（失控；VBAT 域，偏暗） */
 #define LED_GR_PIN  13
-#define LED_RR_PORT GPIOC      /* 右红 */
+#define LED_RR_PORT GPIOC      /* D2/M2 蓝，PC14 低电平亮（状态；VBAT 域，偏暗） */
 #define LED_RR_PIN  14
 
 /* ---------------- USB（后续做虚拟串口/调试用） */

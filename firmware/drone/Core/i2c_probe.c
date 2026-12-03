@@ -1,5 +1,6 @@
 #include "stm32f4xx.h"
 #include "board.h"
+#include "i2c_probe.h"
 #include <stdint.h>
 
 /* 独立 I2C 探测：不依赖之前任何 I2C 代码
