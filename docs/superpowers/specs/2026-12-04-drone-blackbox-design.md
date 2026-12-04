@@ -79,7 +79,7 @@ typedef struct {
 } bb_rec_t;             /* _Static_assert(sizeof == 24) */
 ```
 
-### 4.3 头部（约 64 B）
+### 4.3 头部（84 B）
 
 ```c
 typedef struct {
@@ -148,7 +148,7 @@ typedef struct {
 
 ### 4.8 内存与实时性
 
-- 当前 bss 32,272 B；加 60 KB 缓冲 + 64 B 头 → 约 92 KB；RAM 128 KB，余 ~36 KB。
+- 当前 bss 32,272 B；加 60 KB 缓冲 + 84 B 头 → 约 92 KB；RAM 128 KB，余 ~36 KB。
 - 写入一条 24 B 是纯 memcpy + 约 10 次赋值，250 Hz 下开销可忽略。
 - 不使用动态内存；`bb_tick()` 不调用阻塞函数。
 - 编译期 `-Werror` 下加 `_Static_assert` 校验记录大小。
