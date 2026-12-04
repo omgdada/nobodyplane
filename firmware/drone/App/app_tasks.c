@@ -51,6 +51,38 @@ static void tim3_start(void)
     TIM3->CR1 = TIM_CR1_CEN;
 }
 
+/* Standby low power (see docs/superpowers/specs/2026-12-04-drone-standby-power-design.md):
+ * while disarmed the control loop only has to keep the motors off and watch
+ * the arm request, so TIM3 drops to 100 Hz. Arming restores 1 kHz within
+ * one 100 Hz tick (<= 10 ms) — fc_arm() has already cleared the PID state,
+ * so nothing control-related happens in that window. */
+#ifndef USE_STANDBY_LOW_POWER
+#define USE_STANDBY_LOW_POWER 1
+#endif
+
+volatile uint32_t g_lp_mode = 0;   /* 1 = low-power task rates active (SWD) */
+
+static int low_power_active(void)
+{
+#if USE_STANDBY_LOW_POWER
+    return (int)g_lp_mode;
+#else
+    return 0;
+#endif
+}
+
+static void tim3_set_rate(uint32_t hz)
+{
+    if (hz < 1u) {
+        hz = 1u;
+    }
+    TIM3->CR1 &= ~TIM_CR1_CEN;
+    TIM3->ARR = (uint32_t)(1000000u / hz) - 1u;
+    TIM3->EGR = TIM_EGR_UG;
+    TIM3->SR = 0;
+    TIM3->CR1 |= TIM_CR1_CEN;
+}
+
 void TIM3_IRQHandler(void)
 {
     TIM3->SR = ~TIM_SR_UIF;
@@ -66,9 +98,34 @@ static void control_task(void *arg)
     (void)arg;
     tim3_start();
 
+#if USE_STANDBY_LOW_POWER
+    uint32_t lp_since = 0;
+    int      lp_armed_prev = -1;
+#endif
+
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         uint32_t now = millis();
+
+#if USE_STANDBY_LOW_POWER
+        /* State edge: arm -> full rate immediately; disarm -> wait 500 ms
+         * so a quick disarm/arm cycle does not thrash the timer. */
+        {
+            int armed = (g_fc_state != 0);
+            if (armed != lp_armed_prev) {
+                lp_armed_prev = armed;
+                lp_since = now;
+                if (armed && g_lp_mode) {
+                    g_lp_mode = 0;
+                    tim3_set_rate(1000u);
+                }
+            } else if (!armed && !g_lp_mode
+                       && (uint32_t)(now - lp_since) >= 500u) {
+                g_lp_mode = 1;
+                tim3_set_rate(100u);
+            }
+        }
+#endif
 
         motor_tick(now);
         for (int i = 1; i <= 4; i++) {
@@ -94,7 +151,7 @@ static void sensor_task(void *arg)
     for (;;) {
         imu_update(0.01f);
         g_hb_imu++;
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(10));
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(low_power_active() ? 100 : 10));
     }
 }
 
@@ -116,7 +173,7 @@ static void rc_task(void *arg)
 
         rc_rx_tick(now);
         g_hb_rc++;
-        vTaskDelay(1);
+        vTaskDelay(low_power_active() ? 10 : 1);
     }
 }
 
@@ -130,7 +187,7 @@ static void battery_task(void *arg)
         usb_poll();
 #endif
         g_hb_batt++;
-        vTaskDelay(1);
+        vTaskDelay(low_power_active() ? 10 : 1);
     }
 }
 
@@ -176,7 +233,7 @@ static void telemetry_task(void *arg)
         gcs_tick(now);
         tlm_tick(now);
         g_hb_tlm++;
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(20));
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(low_power_active() ? 500 : 20));
     }
 }
 
