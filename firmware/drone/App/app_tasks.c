@@ -245,6 +245,13 @@ void vApplicationMallocFailedHook(void)
     }
 }
 
+/* Standby power: sleep between ticks/interrupts. SysTick (1 kHz), UART RX and
+ * TIM3 still wake the core immediately, so no control latency is added. */
+void vApplicationIdleHook(void)
+{
+    __WFI();
+}
+
 void app_tasks_start(void)
 {
     xTaskCreate(control_task,   "ctl",  512, NULL, 7, &s_ctl_task);
