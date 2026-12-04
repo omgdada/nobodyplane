@@ -101,10 +101,12 @@ python tools\pid_step.py --mode rate --kp 0.0150   # 过冲 50%，再大就发�
 台架 PID 用 SWD 注入 `fc_sp_roll`，但手柄会 100 Hz 发 RC 帧，直接写会在 10 ms 内被覆盖。
 脚本现在会：
 
-1. 置 `g_rc_stick_override=1` / `g_rc_arm_override=1`：忽略手柄杆量和 `F_ARM=0`；
+1. **先**置 `g_rc_arm_override=1`、**再**置 `g_rc_stick_override=1`：忽略手柄杆量和 `F_ARM=0`。
+   未解锁时每个 RC 帧都会调 `fc_arm(0)` 并清掉两个 override，先写 arm 才能让 stick override 站住；
 2. 设 `fc_sp_thr=1000`、roll/pitch/yaw=0，自动解锁；
 3. 阶跃结束后清 override 并上锁。
 
+SWD 默认 **500 kHz**（`--freq` 可调）。1.8 MHz 持续采样会 `TransferFault`，不是飞控崩溃。
 手柄的 **E-stop（左摇杆按下）仍然有效**：收到 `F_ESTOP` 会清 override、立即停桨。
 
 ```powershell
@@ -113,14 +115,32 @@ python tools\fc.py stab 0
 python tools\fc.py maxout 200
 python tools\fc.py kp 2
 python tools\fc.py ki 0
-python tools\fc.py kd 0
-python tools\fc.py idle 160
+python tools\fc.py kd 0.02
+python tools\fc.py idle 250
 
-python tools\pid_step_hw.py --stick 100 --seconds 3 --csv step_kp2.csv
+python tools\pid_step_hw.py --mask 7 --thrbench 1200 --stick 50 --seconds 1 --rate 50 --freq 500000 --csv archive\step_roll\step_kp2_kd002.csv
 ```
 
 > 这些参数写在 RAM，**换电池/断电后会恢复 flash 里的保存值**，测试前要重新设。  
 > 台架必须固定；桨装好时人不要靠近，手放在左摇杆 E-stop 上。
+
+### 2026-12-04 台架实测（3 轴自由台架）
+
+mask=7，yaw/pitch P 缩放 0.2、积分 0，`thrbench=1200`，阶跃 1 s、50 Hz 采样：
+
+| 参数 | roll | pitch | yaw | 结论 |
+|---|---|---|---|---|
+| kp=2 kd=0 | -10~20 | ±13 | ±15 | 等幅振荡 |
+| **kp=2 kd=0.02** | **-6~14** | **-7~7** | **±16** | **收敛，基线** |
+| kp=2 kd=0.02 ki=0.5 | -8~12 | -8~5 | ±16 | 无改善 |
+| kp=3 kd=0.03 | -9~15 | -8~6 | ±15 | 无改善 |
+| kp=4 kd=0.04 | -10~30 | ±12 | ±18 | 过冲、PID 饱和 |
+| yaw/pitch 缩放 0.3 | -6~14 | -7~8 | ±23 | 耦合更大，弃用 |
+
+- roll 达不到 `sp=20`：台架摩擦/阻尼 + 1S 供电，`thrbench=1200` 只能到 ~400-460‰，
+  不是 Kp 不够；继续加增益只会过冲。
+- **基线：rate 模式 kp=2、kd=0.02、ki=0**；yaw/pitch 缩放只在台架用，真机恢复 1.0。
+- 下一步必须真机悬停验证；稳定后再考虑 Ki 0.05~0.1。
 
 ### 准备
 
@@ -159,6 +179,7 @@ python tools\pid_step_hw.py --stick 100 --seconds 3 --csv step_kp2.csv
 | 日期 | Kp | Ki | Kd | ANGLE_KP | 现象 | 结论 |
 |---|---|---|---|---|---|---|
 | | 0.0035 | 0.0008 | 0.00002 | 6.0 | 悬停轻微漂 | 基线 |
+| 2026-12-04 | 2.0 | 0 | 0.02 | 6.0 | 台架阶跃 roll -6~14、yaw ±16 | 台架基线，待悬停验证 |
 | | | | | | | |
 
 ---
