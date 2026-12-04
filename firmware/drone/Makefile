@@ -31,6 +31,8 @@ C_SOURCES = \
   App/tlm.c \
   App/cli.c \
   App/cfg.c \
+  App/baro.c \
+  App/baro_calc.c \
   App/app_tasks.c \
   Core/pwm.c \
   vendor/cmsis/device/system_stm32f4xx.c \

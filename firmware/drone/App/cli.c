@@ -12,6 +12,7 @@
 #include "fc.h"
 #include "rc_rx.h"
 #include "i2c.h"
+#include "baro.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -77,11 +78,16 @@ void handle_line(char *line)
         log_printf("batt sim <mv> | batt prot <0|1> | batt low <mv> | batt crit <mv>\r\n");
         log_printf("batt delay <ms> | batt ramp <ms> | batt hold <ms>\r\n");
         log_printf("save                           (write trim/PID to flash)\r\n");
+        log_printf("baro                           (read BMP280: T / P / altitude)\r\n");
         return;
     }
     if (strcmp(line, "save") == 0) {
         g_cfg_save_req = 1;
         log_printf("cfg: save requested\r\n");
+        return;
+    }
+    if (strcmp(line, "baro") == 0) {
+        baro_print();
         return;
     }
     if (strncmp(line, "batt", 4) == 0) {

@@ -1,6 +1,6 @@
 # docs 索引
 
-> 21 份正文，按"职责"分 6 个目录（外加本索引）。**不知道看哪个就从这张表找。**
+> 22 份正文，按"职责"分 6 个目录（外加本索引）。**不知道看哪个就从这张表找。**
 > 全部文档的状态时间基准：**2026-12-03**。
 
 ---
@@ -11,7 +11,8 @@
 |---|---|---|
 | **知道整体进度、下一步做什么** | [`roadmap.md`](plan/roadmap.md) | `plan/` |
 | 按步骤执行（阶段 A~H 的清单） | [`fc-debug-plan.md`](plan/fc-debug-plan.md) | `plan/` |
-| **查某个 bug 以前怎么解决的**（60 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
+| **查某个 bug 以前怎么解决的**（61 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
+| **看 AI 开发闭环怎么跑 / 和 GitHub 项目差在哪** | [`github-better.md`](plan/github-better.md) | `plan/` |
 | 改飞控代码（PID/混控/安全逻辑） | [`fc-framework.md`](software/fc-framework.md) | `software/` |
 | **看任务怎么分、优先级/周期/看门狗** | [`freertos.md`](software/freertos.md) | `software/` |
 | **调完参数怎么让它掉电不丢** | [`config.md`](software/config.md) | `software/` |
@@ -50,6 +51,7 @@ docs/
 ├── plan/                   计划与进度（"要去哪"）
 │   ├── roadmap.md             ★ 唯一的状态源：P0~P9 十阶段、当前进度、还差什么
 │   ├── fc-debug-plan.md       执行层：阶段 A~H 的逐条任务与验收标准
+│   ├── github-better.md       Agent 开发闭环：与 GitHub 对比 + 本次执行记录
 │   ├── wireless-test-plan.md  无线诊断的测试固件与验证矩阵
 │   └── reference-analysis.md  开源参考(RoboFly/四轴飞机)分析 + 新计划
 ├── hardware/               硬件（"板子是什么样"）
@@ -73,7 +75,7 @@ docs/
 │   ├── pid-tuning.md          PID 方法与工具
 │   └── tuning-with-ai.md      和 AI 配合调参的流程
 └── log/
-    └── debug-log.md           ★ 60 条实测排查记录（最强的问题索引）
+    └── debug-log.md           ★ 61 条实测排查记录（最强的问题索引）
 ```
 
 ★ = 最常用的三份：`roadmap.md`（现状）、`hardware-design.md`（硬件）、`debug-log.md`（历史）。

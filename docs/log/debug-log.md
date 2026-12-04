@@ -2326,3 +2326,41 @@ SWD 读失败，脚本 `finally` 没执行，机体保持 `ARM`，M2/M3/M4 仍�
 | nRF51 ↔ STM32 | nRF: P0.30(TX)/P0.00(RX)；STM: PA2(TX)/PA3(RX) | 115200；电池帧 TYPE 0x03 已实测（2026-11-30） |
 | 整机电源总闸 | nRF51822 **P0.29 (VEN_D)** → U8/U9 的 EN | 已实施 `gpio_out(29,1)`（A7） |
 | 桨（配对后） | M1/M3 = A 桨；M2/M4 = B 桨 | 对角同种、相邻不同 |
+
+---
+
+## 61. 两个 ST-Link 同时插着时 `flash.bat` 刷错板子（2026-12-04）
+
+**现象**：新编译的机体固件（含 BMP280 驱动）刷完后，用 SWD 读 `g_baro_ok`
+得到 `0x20004220`、`g_baro_fail` 得到 `0x20001BA0` —— 都是 RAM 地址，不是 0/1。
+
+**排查**：
+
+1. 先怀疑 ELF 与固件不匹配 → `nm` 核对符号地址，和 map 文件一致，排除。
+2. 再刷一次，**完整看输出**：
+   ```
+   Flash size  : 64 KBytes          <-- 机体是 512 KB！
+   Device CPU  : Cortex-M3          <-- 机体是 Cortex-M4
+   ```
+3. 结论：`flash.ps1` 用的是 `-c port=SWD`，**没带 `sn`**。两个 ST-Link 都插着时，
+   命令行工具选了手柄那颗；机体固件被写进了 **STM32F103 手柄**。
+   机体本身还跑着旧固件，所以读到的地址全是错位的。
+
+**后果**：手柄被写成了机体固件（不同 MCU，跑不起来）；数据没丢，重新刷回即可。
+
+**修复**：
+
+| 文件 | 改动 |
+|---|---|
+| `firmware/drone/flash.ps1` | `param([string]$Sn = "52FF70067572554905300867")`，命令带 `sn=$Sn`，打印 `Flashing DRONE (expect 512 KB)` |
+| `firmware/controller/flash.ps1` | `param([string]$Sn = "B55B5A1A00000000AEA0E701")`，`mode=normal`，打印 `Flashing HANDSET (expect 64 KB)` |
+
+**验证**：
+
+| 板 | 输出 | 运行态 |
+|---|---|---|
+| 机体 | `Flashing DRONE ... 512 KB` / `Download verified` | `g_fc_loops` +1001/s、`g_imu_fail=0`、`g_baro_ok=0`（没接模块） |
+| 手柄 | `Flashing HANDSET ... 64 KB` / `Download verified` | `g_tx_bytes` +1606 B/s、`g_hb_mon` +1/s、`g_reset_cause=5 (SFT)` |
+
+**教训**：多设备在线的台架上，**任何擦除/下载命令都必须显式指定目标**。
+"它自己会选一个" —— 迟早选错，而且默认会显示 `Download verified successfully`，不会拦你。

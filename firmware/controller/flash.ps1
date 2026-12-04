@@ -1,5 +1,12 @@
-# Flash the controller board over SWD (ST-Link on header J1).
-# Usage:  .\flash.ps1
+# Flash the HANDSET board (STM32F103C8T6) over SWD (ST-Link on header J1).
+# Usage:  .\flash.ps1              (uses the handset ST-Link by default)
+#         .\flash.ps1 -Sn <serial> (override)
+#
+# IMPORTANT: pin the probe serial -- with two ST-Links plugged in the CLI picks
+# one arbitrarily (2026-12-04: drone image ended up on the handset, debug-log #61).
+# Also: mode=normal, not mode=UR -- the F103C8 needs a real NRST release.
+
+param([string]$Sn = "B55B5A1A00000000AEA0E701")
 
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -18,5 +25,6 @@ if (-not $cli) {
     exit 1
 }
 
-& $cli.FullName -c port=SWD mode=UR freq=4000 -w $hex -v -rst
+Write-Host "Flashing HANDSET (expect 64 KB) via ST-Link $Sn" -ForegroundColor Cyan
+& $cli.FullName -c port=SWD sn=$Sn mode=normal -w $hex -v -rst
 exit $LASTEXITCODE
