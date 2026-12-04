@@ -121,7 +121,7 @@
 - 空闲任务 `vApplicationIdleHook()` 执行 `__WFI()`，CPU 在 tick/中断之间睡眠。
 - 解锁时 `ctl` 任务检测到 `g_fc_state=1`，下一拍恢复 1 kHz（≤10 ms）。
 - `g_lp_mode=1` 表示低功耗生效，SWD 可读。
-- IMU 不健康（`imu_present()==0`）时 `fc_arm` 返回 **-3**，禁止解锁；插回后自动恢复。
+- IMU 不健康（`imu_present()==0`，含 **200 ms 无有效帧**）时 `fc_arm` 返回 **-3**，禁止解锁；插回后自动恢复。
 - 回滚：把 `App/app_tasks.c` 里的 `USE_STANDBY_LOW_POWER` 改为 0（或在 `C_DEFS` 加 `-DUSE_STANDBY_LOW_POWER=0`）后重新编译即可恢复原频率。
 - 上锁时 `fc.py status` 的“1kHz 循环”显示 ~100/s，属正常。
 - 设计/计划：`docs/superpowers/specs/2026-12-04-drone-standby-power-design.md`、`docs/superpowers/plans/2026-12-04-drone-standby-power.md`。

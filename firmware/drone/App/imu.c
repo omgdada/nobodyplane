@@ -99,10 +99,16 @@ void imu_calibrate(int samples)
 
 volatile uint32_t g_imu_fail = 0;      /* 连续读取失败次数（诊断用） */
 volatile uint8_t  g_imu_raw[14];       /* 最近一次读到的 14 字节原始数据（调试用） */
+static volatile uint32_t s_last_ok_ms = 0;  /* 最近一次成功读取的 millis */
 
 int imu_present(void)
 {
     if (!s_imu.ok || g_imu_fail >= 50u) {
+        return 0;
+    }
+    /* 运行中拔线时 g_imu_fail 要涨到 50 才触发，10 Hz 下最多 5 秒；
+     * 用 200 ms 新鲜度兜住这段窗口。 */
+    if ((uint32_t)(millis() - s_last_ok_ms) > 200u) {
         return 0;
     }
     /* 拔线后 I2C 可能仍 ACK 但数据全 0：全 0 帧视为不健康。 */
@@ -145,6 +151,7 @@ void imu_update(float dt)
         return;
     }
     g_imu_fail = 0;
+    s_last_ok_ms = millis();
 
     for (int i = 0; i < 14; i++) {
         g_imu_raw[i] = buf[i];         /* 留一份原始数据，方便用 SWD 核对 */

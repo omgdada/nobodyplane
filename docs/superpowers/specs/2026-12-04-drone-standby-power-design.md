@@ -57,7 +57,7 @@ TIM3 增加 `tim3_set_rate(hz)`：解锁 1000，上锁 100。`ctl` 任务在每�
 
 ### 3.3 IMU 缺失处理
 
-- `imu.c` 暴露 `imu_present()`：`s_imu.ok && (g_imu_fail < 50)`，并且 `g_imu_raw` 最近不是全 0。
+- `imu.c` 暴露 `imu_present()`：`s_imu.ok && (g_imu_fail < 50)`、**200 ms 内有过成功读取**，并且 `g_imu_raw` 最近不是全 0。
 - `sensor_task`：
   - 正常：10/100 Hz。
   - 缺失：1 Hz 调 `imu_init()` 重试；成功后恢复。

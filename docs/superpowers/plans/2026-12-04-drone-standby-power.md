@@ -93,7 +93,7 @@ void vApplicationIdleHook(void)
 - Modify: `firmware/drone/App/fc.h`
 
 **Interfaces:**
-- Produces: `int imu_present(void)`（1 = healthy；`s_imu.ok && g_imu_fail < 50` 且 `g_imu_raw` 14 字节不全为 0）
+- Produces: `int imu_present(void)`（1 = healthy；`s_imu.ok && g_imu_fail < 50`、**200 ms 内有过成功读取**，且 `g_imu_raw` 14 字节不全为 0）
 - Consumes: `fc_arm(1)` 里调 `imu_present()`
 
 **要点：**
