@@ -2345,6 +2345,46 @@ age **280 ms**。IMU `imu_err=0`、`imu_fail=0`、raw 14/14 非零。
 
 ---
 
+## 62. 台架 PID 阶跃：SWD 掉线根因 + override 竞态 + 参数收敛（2026-12-04）
+
+**现象**：`pid_step_hw.py` 在阶跃瞬间报
+`TransferFaultError: Memory transfer fault (read) @ 0x20001000`；
+机体 `state=0`、`reset=5`、`g_fc_loops` 连续，说明飞控没有复位。
+
+**根因 1：SWD 时钟太高（不是飞控崩溃）**
+
+- `fc.py` 走 `pyocd cmd -f 100k`；`pid_step_hw.py` 用 pyocd API，默认 **1.8 MHz**。
+- 实验（电机强制 0、同一组读）：1 MHz / 2 MHz 持续读 3 s 内必掉；
+  **500 kHz / 250 kHz 连续 5 s、66~70 帧 0 故障**。
+- 修复：`pid_step_hw.py` 新增 `--freq`，默认 **500000**。
+- 以后任何持续 SWD 采样（watch/黑匣子）都应 ≤500 kHz。
+
+**根因 2：stick override 被解锁帧清掉**
+
+- 未解锁时每个 RC 帧都走 `if (!armed) fc_arm(0)`；
+  `fc_arm(0)` → `rc_rx_arm_override_clear()` 会**同时清掉两个 override**。
+- 脚本原先先写 stick、后写 arm；100 Hz 帧插在两次写之间时 stick override 被清，
+  `sp` 始终 0（数据无效）。
+- 修复：**先写 `g_rc_arm_override=1`，再写 `g_rc_stick_override=1`**。
+
+**阶跃结果**（mask=7，yaw/pitch P 缩放 0.2、积分 0，thrbench=1200，1 s，50 Hz）
+
+| 参数 | roll | pitch | yaw | 结论 |
+|---|---|---|---|---|
+| kp=2 kd=0 | -10~20 | ±13 | ±15 | 等幅振荡 |
+| **kp=2 kd=0.02** | **-6~14** | **-7~7** | **±16** | **收敛、无发散（基线）** |
+| kp=2 kd=0.02 ki=0.5 | -8~12 | -8~5 | ±16 | 无改善 |
+| kp=3 kd=0.03 | -9~15 | -8~6 | ±15 | 无改善 |
+| kp=4 kd=0.04 | -10~30 | ±12 | ±18 | 过冲、PID 饱和 200 |
+| yaw/pitch 缩放 0.3 | -6~14 | -7~8 | ±23 | 耦合更大，弃用 |
+
+- roll 达不到 sp=20：台架摩擦/阻尼 + 1S 供电，`thrbench=1200` 只能到 ~400-460‰；
+  不是 Kp 不够。
+- **基线：rate 模式 kp=2、kd=0.02、ki=0**；yaw/pitch 缩放只在台架用，真机恢复 1.0。
+- 下一步：真机悬停验证 Kp=2/Kd=0.02；需要时再加 Ki 0.05~0.1。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

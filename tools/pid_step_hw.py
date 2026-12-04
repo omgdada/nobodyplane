@@ -35,6 +35,9 @@ def main():
     ap.add_argument("--axis", choices=["roll", "pitch"], default="roll")
     ap.add_argument("--seconds", type=float, default=3.0)
     ap.add_argument("--rate", type=float, default=50.0, help="sample rate, Hz")
+    ap.add_argument("--freq", type=int, default=500000,
+                    help="SWD clock Hz (default 500 kHz; 1.8 MHz faults "
+                         "on this ST-Link clone during sustained reads)")
     ap.add_argument("--csv", default=None)
     ap.add_argument("--thrbench", type=int, default=0,
                     help="bench throttle base 1000..2000 (0 = use fc_sp_thr)")
@@ -46,7 +49,7 @@ def main():
     syms = fc.load_symbols(fc.ELF)
     need = ["g_fc_state", "g_fc_arm_req", "g_fc_kick_en", "g_fc_kick",
             "g_rc_arm_override", "g_rc_stick_override", "g_pid_enable_mask",
-            "g_kp_scale", "g_thr_bench",
+            "g_kp_scale", "g_ki_scale", "g_thr_bench", "g_stab_enable",
             "fc_sp_thr", "fc_sp_yaw", "fc_sp_pitch", "fc_sp_roll",
             "g_gyro_used", "g_rate_sp", "g_pid_out", "g_motor_out"]
     for n in need:
@@ -58,7 +61,7 @@ def main():
 
     session = ConnectHelper.session_with_chosen_probe(
         unique_id=args.uid, target_override="cortex_m",
-        options={"auto_unlock": True})
+        options={"auto_unlock": True, "frequency": args.freq})
 
     with session:
         t = session.board.target
@@ -99,8 +102,17 @@ def main():
             wf_addr(syms["g_kp_scale"], 1.0)
             wf_addr(syms["g_kp_scale"] + 4, 0.2)
             wf_addr(syms["g_kp_scale"] + 8, 0.2)
-            wr_sym("g_rc_stick_override", 1)
+            # Integrate only the tested axis; yaw/pitch integrators stay off.
+            wf_addr(syms["g_ki_scale"], 1.0)
+            wf_addr(syms["g_ki_scale"] + 4, 0.0)
+            wf_addr(syms["g_ki_scale"] + 8, 0.0)
+            # Arm override must be written first: while disarmed, every RC
+            # frame calls fc_arm(0), which clears BOTH overrides. Once armed
+            # is visible, the RC task stops clearing, so the stick override
+            # written next survives (previously an RC frame could land
+            # between the two writes and wipe g_rc_stick_override).
             wr_sym("g_rc_arm_override", 1)
+            wr_sym("g_rc_stick_override", 1)
             wr_sym("g_fc_arm_req", 1)
             time.sleep(0.4)
 
@@ -126,6 +138,10 @@ def main():
                 if not applied and now >= step_at:
                     wr(sp_addr, args.stick)
                     applied = True
+                    print("[dbg] step: sp_roll=%d stick_ovr=%d arm_ovr=%d state=%d stab=%d" % (
+                        rd(sp_addr), rd(syms["g_rc_stick_override"]),
+                        rd(syms["g_rc_arm_override"]), rd(syms["g_fc_state"]),
+                        rd(syms["g_stab_enable"])))
                 if now >= stop_at:
                     break
 
@@ -152,6 +168,9 @@ def main():
                 wf_addr(syms["g_kp_scale"], 1.0)
                 wf_addr(syms["g_kp_scale"] + 4, 1.0)
                 wf_addr(syms["g_kp_scale"] + 8, 1.0)
+                wf_addr(syms["g_ki_scale"], 1.0)
+                wf_addr(syms["g_ki_scale"] + 4, 1.0)
+                wf_addr(syms["g_ki_scale"] + 8, 1.0)
                 wr_sym("g_rc_stick_override", 0)
                 wr_sym("g_rc_arm_override", 0)
                 wr_sym("g_fc_arm_req", 2)

@@ -22,6 +22,7 @@ volatile float   g_kd         = 0.0f;
  * On a free 3-axis stand, keep roll at 1.0 and yaw/pitch at ~0.2 so they
  * damp the coupling instead of oscillating. */
 volatile float   g_kp_scale[3] = { 1.0f, 1.0f, 1.0f };
+volatile float   g_ki_scale[3] = { 1.0f, 1.0f, 1.0f };
 volatile int32_t g_fc_max_out = 400;
 
 /* Bench axis mask: bit0=roll, bit1=pitch, bit2=yaw. Normal flight = 7.
@@ -332,7 +333,7 @@ static void pid_axis(int idx, int32_t sp, int32_t meas, float dt, volatile int32
 
     float p = (g_kp * g_kp_scale[idx]) * (float)err;
 
-    s_i[idx] += g_ki * (float)err * dt;
+    s_i[idx] += g_ki * g_ki_scale[idx] * (float)err * dt;
     if (s_i[idx] >  200.0f) s_i[idx] =  200.0f;
     if (s_i[idx] < -200.0f) s_i[idx] = -200.0f;
 
