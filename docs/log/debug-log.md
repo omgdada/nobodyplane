@@ -2309,6 +2309,42 @@ SWD 读失败，脚本 `finally` 没执行，机体保持 `ARM`，M2/M3/M4 仍�
 
 ---
 
+## 61. 机体待机低功耗：WFI + 上锁降频 + IMU 健康检查（2026-12-04）
+
+**目标**：机体上锁待机时少耗电、少充电；解锁瞬间恢复 1 kHz 控制。
+
+**实现**：
+
+- 空闲任务 `vApplicationIdleHook()` → `__WFI()`。
+- 上锁超过 500 ms：`ctl`/`rc`/`batt` 1 kHz→**100 Hz**，TIM3 1 kHz→**100 Hz**；
+  `imu` 100→**10 Hz**；`tlm` 20→**2 Hz**；`led`/`mon` 不变。
+- 解锁：`ctl` 检测 `g_fc_state` 边沿，下一拍恢复 1 kHz（≤10 ms）。
+- `imu_present()`：`s_imu.ok && g_imu_fail<50`、**200 ms 内有成功读取**、
+  `g_imu_raw` 不全 0；`fc_arm` 返回 **-3**；`sensor_task` 1 Hz 重试 `imu_init()`，
+  成功后刷新 `g_imu_err`。
+- `USE_STANDBY_LOW_POWER=0` 可回滚到原频率。
+
+**上锁实测**：`g_lp_mode=1`；ctl/rc/batt **101/s**、imu **8~10/s**、
+tlm **2/s**、mon **1/s**。
+
+**解锁实测**：`g_fc_state=1`、`g_lp_mode=0`、ctl/rc **1005/s**、
+imu **100.7/s**；RC **100.7 帧/s**、CRC 不涨；手柄 TLM **2/s**、`valid=1`、
+age **280 ms**。IMU `imu_err=0`、`imu_fail=0`、raw 14/14 非零。
+
+**回归**：Python **22 tests OK**；`make IMU_SOFT=1` + 烧录通过。
+
+**注意**：
+
+- 上锁时 `fc.py status` 的“1kHz 循环”显示 ~100/s，属正常。
+- 固定台架 + 桨 + `stab=1` 真解锁时，自稳环会猛推电机（实测电机 160~778、
+  电池 4.08→3.70 V）。做解锁验证应 `stab=0`、`maxout=0` 或拆桨。
+- **10 分钟 IWDG soak 通过**（2026-12-04）：`state=0`、`lp=1`、motors=0、
+  `reset=5` 不变（NO_RESET）；10 min 增量 ctl/rc=**60249（100.4/s）**、
+  imu=**6025（10.04/s）**、tlm=**1205（2.008/s）**、mon=**603（1.005/s）**；
+  电池 **4002→4002 mV**，10 分钟无可见压降。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |
