@@ -22,7 +22,7 @@ void fc_init(void);
 /* 1kHz 调用（主循环里按 millis 节拍调） */
 void fc_step(void);
 
-/* 解锁 / 上锁（返回 0 = 成功，-1 = 摇杆/油门不满足，-2 = 电池严重低压） */
+/* 解锁 / 上锁（返回 0 = 成功，-1 = 摇杆/油门不满足，-2 = 电池严重低压，-3 = IMU 不健康） */
 int  fc_arm(int on);
 int  fc_is_armed(void);
 

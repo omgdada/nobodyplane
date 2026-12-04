@@ -27,4 +27,13 @@ const Imu *imu_get(void);
 /* Mounting orientation (0=chip up, 1=flip X, 2=flip Y, 3=rotate Z 180). */
 extern volatile uint32_t g_imu_mount;
 
+/* 1 = IMU healthy enough to fly: init ok, reads not failing, and the last
+ * raw frame is not all zeros (a unplugged GY-521 can ACK but return 0x00).
+ * fc_arm(1) refuses to arm when this returns 0. */
+int imu_present(void);
+
+/* 连续读取失败次数 / 最近一帧原始数据（诊断用，SWD 可读） */
+extern volatile uint32_t g_imu_fail;
+extern volatile uint8_t  g_imu_raw[14];
+
 #endif /* IMU_H */

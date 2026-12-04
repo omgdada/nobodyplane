@@ -100,6 +100,20 @@ void imu_calibrate(int samples)
 volatile uint32_t g_imu_fail = 0;      /* 连续读取失败次数（诊断用） */
 volatile uint8_t  g_imu_raw[14];       /* 最近一次读到的 14 字节原始数据（调试用） */
 
+int imu_present(void)
+{
+    if (!s_imu.ok || g_imu_fail >= 50u) {
+        return 0;
+    }
+    /* 拔线后 I2C 可能仍 ACK 但数据全 0：全 0 帧视为不健康。 */
+    for (int i = 0; i < 14; i++) {
+        if (g_imu_raw[i] != 0u) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* 安装方向（SWD 可改，改完断电重启）：
  *   0 = 芯片朝上，X 朝机头（默认）
  *   1 = 绕 X 翻转：芯片朝下，X 仍朝机头

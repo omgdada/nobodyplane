@@ -212,6 +212,13 @@ int fc_arm(int on)
         return 0;                          /* 已解锁 */
     }
 
+    /* IMU 不健康（拔线/数据全 0）时禁止解锁：没有姿态反馈的电机差速
+     * 是不可控的。插回后 sensor_task 会 1 Hz 重试 imu_init()。 */
+    if (!imu_present()) {
+        g_fc_reject++;
+        return -3;
+    }
+
     /* 电池严重低压禁止解锁：先充电再飞（避免一起飞就触发缓降） */
     if ((g_batt_flags & (BATT_F_VALID | BATT_F_CRIT))
         == (BATT_F_VALID | BATT_F_CRIT)) {
