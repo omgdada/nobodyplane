@@ -27,6 +27,9 @@ data/.fc_state
 *.csv
 !docs/**/*.csv
 
+# ---- Agent scratch (superpowers plan ledger) ----
+.superpowers/
+
 # ---- Heavy reference material kept local only ----
 # example2: Altium + SolidWorks source of the original design (~138 MB)
 /example2/

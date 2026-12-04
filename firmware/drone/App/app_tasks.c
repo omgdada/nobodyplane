@@ -156,7 +156,8 @@ static void sensor_task(void *arg)
             /* 拔线/数据全 0：降到 1 Hz，先睡再重试 imu_init()，
              * 插回后自动恢复正常频率（见待机低功耗设计 §3.3）。 */
             vTaskDelayUntil(&last, pdMS_TO_TICKS(1000));
-            imu_init();
+            int r = imu_init();
+            g_imu_err = (r < 0) ? (uint32_t)(-r) : 0u;
             continue;
         }
 
