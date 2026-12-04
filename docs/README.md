@@ -11,7 +11,7 @@
 |---|---|---|
 | **知道整体进度、下一步做什么** | [`roadmap.md`](plan/roadmap.md) | `plan/` |
 | 按步骤执行（阶段 A~H 的清单） | [`fc-debug-plan.md`](plan/fc-debug-plan.md) | `plan/` |
-| **查某个 bug 以前怎么解决的**（62 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
+| **查某个 bug 以前怎么解决的**（63 条） | [`debug-log.md`](log/debug-log.md) | `log/` |
 | **看 AI 开发闭环怎么跑 / 和 GitHub 项目差在哪** | [`github-better.md`](plan/github-better.md) | `plan/` |
 | 改飞控代码（PID/混控/安全逻辑） | [`fc-framework.md`](software/fc-framework.md) | `software/` |
 | **看任务怎么分、优先级/周期/看门狗** | [`freertos.md`](software/freertos.md) | `software/` |
@@ -75,7 +75,7 @@ docs/
 │   ├── pid-tuning.md          PID 方法与工具
 │   └── tuning-with-ai.md      和 AI 配合调参的流程
 └── log/
-    └── debug-log.md           ★ 62 条实测排查记录（最强的问题索引）
+    └── debug-log.md           ★ 63 条实测排查记录（最强的问题索引）
 ```
 
 ★ = 最常用的三份：`roadmap.md`（现状）、`hardware-design.md`（硬件）、`debug-log.md`（历史）。
@@ -105,7 +105,7 @@ docs/
 | `links/wired-link.md` | ✅ 当前 | 2026-11-30：双向链路已实测（上行 100 帧/秒 + 下行 TLM 10 Hz） |
 | `links/wireless-plan.md` | ✅ 当前 | U1 故障已定性 |
 | `tuning/*.md` | ✅ 当前 | 方法稳定 |
-| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（62 条） |
+| `log/debug-log.md` | ✅ 当前 | 追加式，只增不改（63 条） |
 
 **约定**：`📚 参考` = 内容可能过时，但保留了当时的依据；遇到冲突以 `✅ 当前` 的文档为准。
 

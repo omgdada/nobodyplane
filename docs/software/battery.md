@@ -378,7 +378,7 @@ pyocd write32 <g_batt_sim_mv 地址> 0x00000F3C
 |---|---|
 | `FLIGHT` | 摇杆/油门/H/D 电量/链路状态（按键状态只在 DEBUG 页） |
 | `BATTERY` | 仅电池信息：H/D 电压+图标+OK/LOW/CRIT、门限 |
-| `TELEMETRY` | 机体 ROLL/PITCH/YAW、STATE、HEALTH/AGE、TLM/CRC/LOST |
+| `TELEMETRY` | 机体状态 `ARMED/DISARM/FAILSAFE`、链路 `LINK OK/AGE`、ROLL/PITCH/YAW 数字+条；故障时状态行后缀 `IMU!/RF!/BAT!/FLIP!/CAL!` |
 | `DEBUG` | RF 模式/信道、TX/FAIL、CONFIG、按键、油门百分比 |
 
 - 顶部统一标题栏 + 4 个页码点 + 分隔线。
@@ -395,5 +395,5 @@ pyocd write32 <g_batt_sim_mv 地址> 0x00000F3C
 | 手柄 H 电量 | PA0 ≈0.04V，显示 `H--.-V` | 接电池 / SW1=BAT |
 | 四页 UI | 代码完成并烧录 | 长按 KEY_R 目视验收 |
 
-> 回传线没通时，BATTERY 页 D、TELEMETRY 页 STATE/HEALTH/姿态都会显示 `--`；
+> 回传线没通时，BATTERY 页 D、TELEMETRY 页状态/姿态都会显示 `--`；
 > 这是链路问题，不是解析器故障。

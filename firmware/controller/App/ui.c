@@ -228,7 +228,18 @@ static void draw_battery_page(uint32_t now)
 
 /* ---------------- 第 3 页：机体遥测姿态 ---------------- */
 
-static void draw_telemetry_page(void)
+/* 健康位只在故障时显示最短提示：0x04 是"低电=置位"，其余是"正常=置位"。 */
+static const char *health_tag(uint32_t h)
+{
+    if (!(h & 0x01u))  return "IMU!";
+    if (!(h & 0x02u))  return "RF!";
+    if (h & 0x04u)     return "BAT!";
+    if (!(h & 0x08u))  return "FLIP!";
+    if (!(h & 0x10u))  return "CAL!";
+    return "";
+}
+
+static void draw_telemetry_page(uint32_t now)
 {
     char buf[24];
     int32_t roll  = g_drone_valid ? g_drone_roll : 0;
@@ -237,36 +248,52 @@ static void draw_telemetry_page(void)
 
     draw_header("TELEMETRY");
 
+    /* 1) 状态最重要：解锁/上锁/失控；失控时闪烁，故障时在状态后加提示。 */
+    const char *state = "STATE --";
+    const char *tag = "";
     if (g_drone_valid) {
-        snprintf(buf, sizeof(buf), "STATE %s",
-                 (g_drone_state == 2) ? "ARMED" : "DISARM");
-    } else {
-        strcpy(buf, "STATE --");
+        if (g_drone_state == 4)      state = "FAILSAFE";
+        else if (g_drone_state == 2) state = "ARMED";
+        else                         state = "DISARM";
+        if (g_drone_state != 4) tag = health_tag(g_drone_health);
     }
-    oled_str(0, 12, buf);
+    if (!(g_drone_valid && g_drone_state == 4 && ((now / 250u) & 1u))) {
+        if (tag[0]) snprintf(buf, sizeof(buf), "%s %s", state, tag);
+        else        snprintf(buf, sizeof(buf), "%s", state);
+        oled_str(0, 12, buf);
+    }
 
+    /* 2) 链路是否活着：超过 1 s 手柄判失效，姿态数字随之显示 "--"。 */
     if (g_drone_valid) {
-        snprintf(buf, sizeof(buf), "HEALTH %02lX AGE %luMS",
-                 (unsigned long)g_drone_health,
-                 (unsigned long)(g_drone_age_ms > 9999u ? 9999u : g_drone_age_ms));
+        uint32_t age = g_drone_age_ms;
+        if (age > 9999u) age = 9999u;
+        snprintf(buf, sizeof(buf), "LINK OK  AGE %luMS", (unsigned long)age);
     } else {
-        strcpy(buf, "HEALTH -- AGE --");
+        strcpy(buf, "LINK LOST");
     }
     oled_str(0, 21, buf);
 
+    /* 3) 姿态：数字 + 条；roll/pitch 为 0.1°，yaw 为 °/s。 */
     oled_str(0, 31, "ROL");
-    oled_bar(30, 31, 96, 7, (int)roll, 900);
-
     oled_str(0, 40, "PIT");
-    oled_bar(30, 40, 96, 7, (int)pitch, 900);
-
     oled_str(0, 49, "YAW");
-    oled_bar(30, 49, 96, 7, (int)yawr, 500);
+    if (g_drone_valid) {
+        snprintf(buf, sizeof(buf), "%+ld", (long)(roll / 10));
+        oled_str(22, 31, buf);
+        oled_bar(48, 31, 78, 7, (int)roll, 900);
 
-    snprintf(buf, sizeof(buf), "T%lu C%lu L%lu",
-             (unsigned long)g_drone_frames, (unsigned long)g_drone_crc,
-             (unsigned long)g_drone_lost_cnt);
-    oled_str(0, 58, buf);
+        snprintf(buf, sizeof(buf), "%+ld", (long)(pitch / 10));
+        oled_str(22, 40, buf);
+        oled_bar(48, 40, 78, 7, (int)pitch, 900);
+
+        snprintf(buf, sizeof(buf), "%+ld", (long)yawr);
+        oled_str(22, 49, buf);
+        oled_bar(48, 49, 78, 7, (int)yawr, 500);
+    } else {
+        oled_str(22, 31, "--");
+        oled_str(22, 40, "--");
+        oled_str(22, 49, "--");
+    }
 }
 
 /* ---------------- 第 4 页：射频/调试 ---------------- */
@@ -313,7 +340,7 @@ static void draw(uint32_t now)
     if (g_page == 1) {
         draw_battery_page(now);
     } else if (g_page == 2) {
-        draw_telemetry_page();
+        draw_telemetry_page(now);
     } else if (g_page == 3) {
         draw_debug_page();
     } else {

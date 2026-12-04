@@ -130,7 +130,7 @@ RC 帧 → fc_sp_roll / pitch / yaw / thr  →  fc_step() → 电机
 |---|---|
 | **1/4 FLIGHT** | 姿态条（ROL/PIT/YAW/THR）、解锁状态 `ARM`/`DIS`、H/D 电量图标 |
 | **2/4 BATTERY** | 手柄电量 / 机体电量（TLM 回传）大图标 + 电压数值 |
-| **3/4 TELEMETRY** | TLM 帧数、CRC 错、链路状态、机体 `state` |
+| **3/4 TELEMETRY** | 机体状态（含 `FAILSAFE` 闪烁）、链路 AGE、ROLL/PITCH/YAW 数字+条；故障时状态行加 `IMU!/RF!/BAT!` |
 | **4/4 DEBUG** | 射频模式、发送/失败计数、按键状态、油门原始 ADC |
 
 > 翻页规则：`KEY_R` **长按 800 ms** 才翻页；**短按不动作**；
