@@ -24,6 +24,7 @@ Agent 以**专家助理**身份工作：充分调动全部知识与推理能力�
 - 双端固件均已完成 **FreeRTOS 移植**（内核 V10.3.1 + `ARM_CM3` port，各 7 个任务）。
 - 飞控核心（1 kHz 循环、PID、混控、角度环、解锁检查、IWDG、电机死区）已用内置模拟 IMU 完成台架验证，实测 P/I/D 数据见 `docs/software/fc-framework.md`。
 - 参数掉电保存（Flash 扇区 3）、电池电压采集与低压保护、LED 灯语、有线 UART 链路、遥测页面均已打通。
+- **2026-12-04 首次真机悬停**：roll 高频摆动、左侧推力弱（M3 最后离地）、yaw 逆时针漂；保守值 `kp=1/kd=0/kpa=4` 有改善但仍摆。结论：先配平左右推力/定位弱侧，再复调；详见 debug-log #64。
 - 路线图与验收标准见 `docs/plan/roadmap.md`；文档导航见 `docs/README.md`。
 
 ## 二、技术栈 / 运行环境
@@ -56,7 +57,7 @@ nobodyplane/
 │   ├── hardware/          hardware-design、pdf-notes（含实测偏差）、schematic-review
 │   ├── links/             wired-link（有线 UART 链路）、wireless-plan
 │   ├── tuning/            pid-tuning、tuning-with-ai
-│   └── log/               debug-log.md —— 63 个已解决问题记录，遇到类似症状先翻它
+│   └── log/               debug-log.md —— 64 个已解决问题记录，遇到类似症状先翻它
 ├── firmware/
 │   ├── controller/        手柄固件（STM32F103C8T6，FreeRTOS）
 │   ├── drone/             机体固件（STM32F411CEU6，FreeRTOS，96 MHz）
@@ -163,7 +164,7 @@ python tools\pid_step_hw.py                    台架 PID 阶跃（见下方约�
 - **台架 PID 阶跃**：`pid_step_hw.py` 会置 `g_rc_arm_override=1`、`g_rc_stick_override=1`，防止手柄 100 Hz 帧覆盖 SWD 下发的 `fc_sp_*` 阶跃；`F_ESTOP` 仍会清两个 override 并停桨。脚本自动解锁且总会解锁/清 override。**电池 ≥3.9 V 且装桨**才能上桨测试；PID 参数只在 RAM，断电后需重新下发（持久化用 `fc.py save`）。SWD 默认 **500 kHz**（1.8 MHz 持续读会 `TransferFault`，见 #62）；脚本**先写 arm override 再写 stick override**，避免未解锁帧把 stick override 清掉。当前台架基线：**kp=2 / kd=0.02 / ki=0**（yaw/pitch P 缩放 0.2），见 #62。
 - 引脚权威来源是各工程的 `Core/board.h`（由 PDF 原理图推导），不要凭记忆改引脚。
 - 新增功能先在 `sim/flight.py` 验证模型，再移植到 C。
-- 排查问题前先查 `docs/log/debug-log.md`（63 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟）。
+- 排查问题前先查 `docs/log/debug-log.md`（64 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟、首次悬停）。
 - 有线链路（手柄→机体 UART，16 字节 RC 帧、脚位、排查流程）见 `docs/links/wired-link.md`；电池采集方案见 `docs/software/battery.md`；参数持久化见 `docs/software/config.md`。
 
 ## 五、附录：决策与交付执行准则（约1500字压缩版）
