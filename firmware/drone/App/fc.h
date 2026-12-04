@@ -36,7 +36,9 @@ extern volatile int32_t fc_sp_thr;
 extern volatile float    g_kp;
 extern volatile float    g_ki;
 extern volatile float    g_kd;
+extern volatile float    g_kp_scale[3];  /* 0=roll,1=pitch,2=yaw; 1.0 = normal */
 extern volatile int32_t  g_fc_max_out;   /* 控制量限幅（千分比） */
+extern volatile uint32_t g_pid_enable_mask; /* bit0 roll, bit1 pitch, bit2 yaw */
 extern volatile int32_t  g_fc_sp_scale;  /* 摇杆 → 期望角速度（0.1°/s 单位） */
 extern volatile int32_t  g_thr_slew;     /* 油门斜坡：每秒最大变化（千分比），0=关闭 */
 

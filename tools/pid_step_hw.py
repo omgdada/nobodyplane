@@ -36,12 +36,17 @@ def main():
     ap.add_argument("--seconds", type=float, default=3.0)
     ap.add_argument("--rate", type=float, default=50.0, help="sample rate, Hz")
     ap.add_argument("--csv", default=None)
+    ap.add_argument("--thrbench", type=int, default=0,
+                    help="bench throttle base 1000..2000 (0 = use fc_sp_thr)")
+    ap.add_argument("--mask", type=int, default=None,
+                    help="PID axis mask: 1=roll,2=pitch,4=yaw; default=axis only")
     ap.add_argument("--uid", default=DRONE_UID)
     args = ap.parse_args()
 
     syms = fc.load_symbols(fc.ELF)
     need = ["g_fc_state", "g_fc_arm_req", "g_fc_kick_en", "g_fc_kick",
-            "g_rc_arm_override", "g_rc_stick_override",
+            "g_rc_arm_override", "g_rc_stick_override", "g_pid_enable_mask",
+            "g_kp_scale", "g_thr_bench",
             "fc_sp_thr", "fc_sp_yaw", "fc_sp_pitch", "fc_sp_roll",
             "g_gyro_used", "g_rate_sp", "g_pid_out", "g_motor_out"]
     for n in need:
@@ -68,6 +73,9 @@ def main():
         def wr_sym(name, v):
             wr(syms[name], v)
 
+        def wf_addr(a, v):
+            wr(a, struct.unpack("<I", struct.pack("<f", v))[0])
+
         rows = []
         try:
             # Safety heartbeat: fc_step disarms after 3 s without g_fc_kick.
@@ -82,6 +90,15 @@ def main():
             wr_sym("fc_sp_yaw", 0)
             wr_sym("fc_sp_pitch", 0)
             wr_sym("fc_sp_roll", 0)
+            wr_sym("g_thr_bench", args.thrbench if args.thrbench > 0 else 0)
+            # Default: only the tested axis. Use --mask 7 on a free 3-axis
+            # stand so yaw/pitch actively damp the coupling.
+            mask = args.mask if args.mask is not None else (1 if args.axis == "roll" else 2)
+            wr_sym("g_pid_enable_mask", mask)
+            # Roll keeps full P; yaw/pitch only damp the 3-axis stand coupling.
+            wf_addr(syms["g_kp_scale"], 1.0)
+            wf_addr(syms["g_kp_scale"] + 4, 0.2)
+            wf_addr(syms["g_kp_scale"] + 8, 0.2)
             wr_sym("g_rc_stick_override", 1)
             wr_sym("g_rc_arm_override", 1)
             wr_sym("g_fc_arm_req", 1)
@@ -120,15 +137,21 @@ def main():
                 sp = struct.unpack("<iii", bytes(t.read_memory_block8(syms["g_rate_sp"], 12)))
                 p = struct.unpack("<iii", bytes(t.read_memory_block8(syms["g_pid_out"], 12)))
                 m = struct.unpack("<IIII", bytes(t.read_memory_block8(syms["g_motor_out"], 16)))
-                row = (now, g[0], sp[0], p[0], m[0], m[1], m[2], m[3])
+                row = (now, g[0], sp[0], p[0], m[0], m[1], m[2], m[3],
+                       g[1], g[2], sp[1], sp[2])
                 rows.append(row)
-                print("%5.2f %6d %5d %5d  %4d %4d %4d %4d" % row)
+                print("%5.2f %6d %5d %5d  %4d %4d %4d %4d | P%5d Y%5d spP%5d spY%5d" % row)
                 time.sleep(1.0 / args.rate)
         finally:
             # Always leave the drone disarmed and return the handset to normal.
             try:
                 wr(sp_addr, 0)
                 wr_sym("g_fc_kick_en", 0)
+                wr_sym("g_thr_bench", 0)
+                wr_sym("g_pid_enable_mask", 7)
+                wf_addr(syms["g_kp_scale"], 1.0)
+                wf_addr(syms["g_kp_scale"] + 4, 1.0)
+                wf_addr(syms["g_kp_scale"] + 8, 1.0)
                 wr_sym("g_rc_stick_override", 0)
                 wr_sym("g_rc_arm_override", 0)
                 wr_sym("g_fc_arm_req", 2)
@@ -137,9 +160,9 @@ def main():
 
         if args.csv:
             with open(args.csv, "w", newline="") as f:
-                f.write("t,gyro,sp,pid,m1,m2,m3,m4\n")
+                f.write("t,gyro,sp,pid,m1,m2,m3,m4,gyro_p,gyro_y,sp_p,sp_y\n")
                 for r in rows:
-                    f.write("%.3f,%d,%d,%d,%d,%d,%d,%d\n" % r)
+                    f.write("%.3f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n" % r)
             print("csv ->", args.csv)
 
         print("disarmed; overrides cleared")

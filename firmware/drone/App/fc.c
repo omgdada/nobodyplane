@@ -18,7 +18,16 @@ volatile int32_t fc_sp_thr   = 1000;
 volatile float   g_kp         = 2.0f;
 volatile float   g_ki         = 0.0f;
 volatile float   g_kd         = 0.0f;
+/* Per-axis P scale: idx 0=roll, 1=pitch, 2=yaw. 1.0 = normal flight.
+ * On a free 3-axis stand, keep roll at 1.0 and yaw/pitch at ~0.2 so they
+ * damp the coupling instead of oscillating. */
+volatile float   g_kp_scale[3] = { 1.0f, 1.0f, 1.0f };
 volatile int32_t g_fc_max_out = 400;
+
+/* Bench axis mask: bit0=roll, bit1=pitch, bit2=yaw. Normal flight = 7.
+ * Set to 1 for a roll-only stand test; disabled axes still show their real
+ * gyro/setpoint but their PID output is forced to 0 before the mixer. */
+volatile uint32_t g_pid_enable_mask = 7;
 volatile int32_t g_fc_sp_scale = 4;
 
 /* ---------------- 角度环 ---------------- */
@@ -314,7 +323,7 @@ static void pid_axis(int idx, int32_t sp, int32_t meas, float dt, volatile int32
 {
     int32_t err = sp - meas;
 
-    float p = g_kp * (float)err;
+    float p = (g_kp * g_kp_scale[idx]) * (float)err;
 
     s_i[idx] += g_ki * (float)err * dt;
     if (s_i[idx] >  200.0f) s_i[idx] =  200.0f;
@@ -501,6 +510,11 @@ void fc_step(void)
     pid_axis(0, sp_roll,  gx, dt, &g_pid_out[0]);
     pid_axis(1, sp_pitch, gy, dt, &g_pid_out[1]);
     pid_axis(2, sp_yaw,   gz, dt, &g_pid_out[2]);
+
+    /* Bench axis mask (default 7 = all axes active). */
+    if (!(g_pid_enable_mask & 1u)) g_pid_out[0] = 0;
+    if (!(g_pid_enable_mask & 2u)) g_pid_out[1] = 0;
+    if (!(g_pid_enable_mask & 4u)) g_pid_out[2] = 0;
 
     /* ---- 混控 ---- */
     /* 电池严重低压时，batt.c 会把 g_thr_cap 从 2000 逐步降到 1100。
