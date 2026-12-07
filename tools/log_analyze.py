@@ -87,9 +87,17 @@ def stats(vals):
     return mean, math.sqrt(var), max(vals) - min(vals)
 
 
-def classify(freq, pp, rms):
-    """把一轴的抖动归类，并给出该改哪个参数。"""
-    if pp < 1.0:
+# 各轴的最小峰峰值门限：低于它视为量化/噪声，不报振荡。
+PP_MIN = {"roll": 2.0, "pitch": 2.0, "yawrate": 5.0}
+
+
+def classify(freq, pp, rms, pp_min=3.0):
+    """把一轴的抖动归类，并给出该改哪个参数。
+
+    pp_min 是最小峰峰值门限：低于它视为量化/噪声，不给调参建议。
+    roll/pitch 用度，yawrate 用 °/s，见 PP_MIN。
+    """
+    if pp < pp_min:
         return "稳", "不用动", "ok"
 
     if freq >= 4.0:
@@ -142,7 +150,7 @@ def analyze(rows, window=0.0):
         mean, rms, pp = stats(vals)
         det = detrend(vals, max(5, int(0.3 / dt)))
         f = zero_cross_freq(det, dt)
-        label, advice, sev = classify(f, pp, rms)
+        label, advice, sev = classify(f, pp, rms, PP_MIN.get(axis, 3.0))
         print("%-6s %+8.2f  %8.2f  %8.2f  %s" % (axis, mean, pp, rms, label))
         verdicts.append((axis, label, advice, sev))
 
