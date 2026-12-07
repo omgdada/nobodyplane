@@ -92,6 +92,7 @@ extern volatile int32_t  g_angle_used[2];/* 本周期用的 roll/pitch 角度 */
 extern volatile int32_t  g_rate_sp[3];   /* 角速度环的设定值（角度环输出） */
 extern volatile int32_t  g_pid_out[3];   /* PID 输出：roll/pitch/yaw */
 extern volatile uint32_t g_motor_out[4]; /* 最终四路占空比 */
+extern volatile int32_t  g_motor_trim[4];/* 每路推力偏置（‰，正=增大） */
 
 /* ---------------- 单电机测试（标定死区用） ---------------- */
 extern volatile uint32_t g_test_motor;   /* 0=关闭，1..4=只驱动该电机 */

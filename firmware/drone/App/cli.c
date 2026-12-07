@@ -81,6 +81,7 @@ void handle_line(char *line)
         log_printf("save                           (write trim/PID to flash)\r\n");
         log_printf("baro                           (read BMP280: T / P / altitude)\r\n");
         log_printf("bb                             (blackbox count/capacity)\r\n");
+        log_printf("mtrim <1-4> <-200..200>        (per-motor thrust trim)\r\n");
         return;
     }
     if (strcmp(line, "save") == 0) {
@@ -100,6 +101,21 @@ void handle_line(char *line)
                    (unsigned)g_bb_hdr.capacity,
                    (unsigned)g_bb_hdr.rate_hz,
                    (unsigned)((g_bb_hdr.flags & BB_F_FULL) ? 1u : 0u));
+        return;
+    }
+    if (strncmp(line, "mtrim ", 6) == 0) {
+        int idx = atoi(line + 6);
+        char *p = line + 6;
+        while (*p && *p != ' ') p++;
+        if (idx < 1 || idx > 4 || *p != ' ') {
+            log_printf("mtrim <1-4> <-200..200>\r\n");
+            return;
+        }
+        int v = atoi(p + 1);
+        if (v > 200)  v = 200;
+        if (v < -200) v = -200;
+        g_motor_trim[idx - 1] = v;
+        log_printf("mtrim M%d=%d\r\n", idx, v);
         return;
     }
     if (strncmp(line, "batt", 4) == 0) {

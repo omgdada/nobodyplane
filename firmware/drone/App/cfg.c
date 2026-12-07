@@ -14,8 +14,9 @@
 #define CFG_FLASH_SECTOR 3u
 
 #define CFG_MAGIC        0x4350424Eu   /* "NBPC" */
-#define CFG_VERSION      1u
+#define CFG_VERSION      2u
 
+/* v1 layout（加 motor_trim 之前），用来兼容已保存的旧配置。 */
 typedef struct {
     uint32_t magic;
     uint16_t version;
@@ -36,6 +37,31 @@ typedef struct {
     uint32_t batt_prot_en;
     int32_t  batt_low_mv;
     int32_t  batt_crit_mv;
+    uint32_t crc;
+} FcConfigV1;
+
+/* v2：增加每路推力偏置（‰，±200），掉电保存后用于抵消左右推力差。 */
+typedef struct {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t size;
+    float    trim_roll;
+    float    trim_pitch;
+    int32_t  idle_duty;
+    float    kp;
+    float    ki;
+    float    kd;
+    float    kp_angle;
+    int32_t  max_out;
+    uint32_t flip_en;
+    int32_t  flip_limit;
+    uint32_t flip_ms;
+    uint32_t stab_en;
+    uint32_t imu_mount;
+    uint32_t batt_prot_en;
+    int32_t  batt_low_mv;
+    int32_t  batt_crit_mv;
+    int16_t  motor_trim[4];
     uint32_t crc;
 } FcConfig;
 
@@ -156,31 +182,64 @@ static void cfg_apply(const FcConfig *c)
     g_batt_prot_en  = c->batt_prot_en;
     g_batt_low_mv   = c->batt_low_mv;
     g_batt_crit_mv  = c->batt_crit_mv;
+
+    for (int i = 0; i < 4; i++) {
+        g_motor_trim[i] = c->motor_trim[i];
+    }
 }
 
 int cfg_load(void)
 {
-    const FcConfig *c = (const FcConfig *)CFG_FLASH_ADDR;
+    const void *base = (const void *)CFG_FLASH_ADDR;
+    const FcConfigV1 *v1 = (const FcConfigV1 *)base;
+    const FcConfig   *v2 = (const FcConfig *)base;
 
-    if (c->magic != CFG_MAGIC || c->version != CFG_VERSION
-        || c->size != sizeof(FcConfig)) {
+    if (v1->magic != CFG_MAGIC) {
         return -1;
     }
-    if (c->crc != crc32((const uint8_t *)c, (uint32_t)offsetof(FcConfig, crc))) {
+
+    /* 兼容 v1：旧结构没有 motor_trim，读入后 trims=0。 */
+    if (v1->version == 1u) {
+        if (v1->size != sizeof(FcConfigV1)) {
+            return -1;
+        }
+        if (v1->crc != crc32((const uint8_t *)v1,
+                             (uint32_t)offsetof(FcConfigV1, crc))) {
+            return -2;
+        }
+        FcConfig tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        memcpy(&tmp, v1, sizeof(FcConfigV1));
+        memset(tmp.motor_trim, 0, sizeof(tmp.motor_trim));
+        cfg_apply(&tmp);
+        g_cfg_loaded = 1;
+        log_printf("cfg: loaded v1 trims=0 kp=%ld/%ld/%ld max=%ld\r\n",
+                   (long)(g_kp * 100.0f), (long)(g_ki * 1000.0f),
+                   (long)(g_kd * 10000.0f), (long)g_fc_max_out);
+        return 0;
+    }
+
+    if (v2->version != CFG_VERSION || v2->size != sizeof(FcConfig)) {
+        return -1;
+    }
+    if (v2->crc != crc32((const uint8_t *)v2,
+                         (uint32_t)offsetof(FcConfig, crc))) {
         return -2;
     }
 
-    cfg_apply(c);
+    cfg_apply(v2);
     g_cfg_loaded = 1;
 
     /* Integer-scaled printf: the firmware's log_printf does not pull in
      * the float formatting code. Values are tenths / hundredths. */
-    log_printf("cfg: loaded trim=%ld/%ld idle=%ld kp=%ld/%ld/%ld max=%ld\r\n",
+    log_printf("cfg: loaded v2 trim=%ld/%ld idle=%ld kp=%ld/%ld/%ld max=%ld mt=%ld/%ld/%ld/%ld\r\n",
                (long)(g_trim_roll * 10.0f), (long)(g_trim_pitch * 10.0f),
                (long)g_idle_duty,
                (long)(g_kp * 100.0f), (long)(g_ki * 1000.0f),
                (long)(g_kd * 10000.0f),
-               (long)g_fc_max_out);
+               (long)g_fc_max_out,
+               (long)g_motor_trim[0], (long)g_motor_trim[1],
+               (long)g_motor_trim[2], (long)g_motor_trim[3]);
     return 0;
 }
 
@@ -213,6 +272,13 @@ int cfg_save(void)
     c.batt_prot_en = g_batt_prot_en;
     c.batt_low_mv  = g_batt_low_mv;
     c.batt_crit_mv = g_batt_crit_mv;
+
+    for (int i = 0; i < 4; i++) {
+        int32_t v = g_motor_trim[i];
+        if (v > 200)  v = 200;
+        if (v < -200) v = -200;
+        c.motor_trim[i] = (int16_t)v;
+    }
 
     c.crc = crc32((const uint8_t *)&c, (uint32_t)offsetof(FcConfig, crc));
 

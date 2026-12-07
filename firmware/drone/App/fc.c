@@ -77,6 +77,7 @@ volatile int32_t  g_angle_used[2] = { 0, 0 };
 volatile int32_t  g_rate_sp[3]    = { 0, 0, 0 };
 volatile int32_t  g_pid_out[3]    = { 0, 0, 0 };
 volatile uint32_t g_motor_out[4]  = { 0, 0, 0, 0 };
+volatile int32_t  g_motor_trim[4] = { 0, 0, 0, 0 };
 
 /* ---- 电压补偿（2026-11-28，参考 RoboFly 的做法）----
  * 电机直接接电池，电压一降，同样占空比推力就变小 → 飞机越飞越"软"，手感漂移。
@@ -578,7 +579,8 @@ void fc_step(void)
         int32_t d = base
                   + g_pid_out[0] * MIX[i][0]
                   + g_pid_out[1] * MIX[i][1]
-                  + g_pid_out[2] * MIX[i][2];
+                  + g_pid_out[2] * MIX[i][2]
+                  + g_motor_trim[i];
         d = clamp_i32(d, 0, 1000);
         d = map_output(d);
 

@@ -423,6 +423,28 @@ def main(argv):
         if len(args) < 2:
             return read_var(syms, uid, c)
         return write_var(syms, uid, c, args[1])
+    if c == "mtrim":
+        if len(args) < 3:
+            addrs = [syms["g_motor_trim"] + i * 4 for i in range(4)]
+            r = parse_reads(batch(["read32 0x%08X 4" % a for a in addrs], uid))
+            vals = [s32(r.get(a, 0)) for a in addrs]
+            print("mtrim M1..M4 = %s" % vals)
+            return 0
+        idx = int(args[1])
+        val = int(args[2])
+        if idx < 1 or idx > 4:
+            raise SystemExit("mtrim <1-4> <-200..200>")
+        if val < -200:
+            val = -200
+        if val > 200:
+            val = 200
+        addr = syms["g_motor_trim"] + (idx - 1) * 4
+        out = batch(["write32 0x%08X 0x%08X" % (addr, val & 0xFFFFFFFF)], uid)
+        if "Error" in out:
+            print("写入失败：\n" + out)
+            return 1
+        print("已写入 M%d trim=%d" % (idx, val))
+        return 0
     if c in ("battsim", "battprot", "battdelay", "battramp", "batthold"):
         return write_var(syms, uid, c, args[1])
     if c == "maxout":
