@@ -19,7 +19,7 @@ G3 要提供一次飞行前 ~10 秒的**高频记录**：陀螺、角度、PID �
 - 头部自带采样率、条数、起止时间和**当时的 PID/模式/配平参数**，回放时不需要另查。
 - 落地后一条命令导出 CSV，列名兼容 `tools/log_analyze.py`。
 - 不动态分配内存，不影响 1 kHz 控制环。
-- 导出期间冻结 IWDG（DBGMCU），避免 pyocd 暂停超过 2 秒导致复位丢数据。
+- 导出用 **pyocd attach（不 halt）**：核心继续跑、`mon` 继续喂狗，60 KB 读取不会触发 IWDG。
 
 ### 非目标
 
@@ -130,8 +130,9 @@ typedef struct {
 
 - 参数：`--uid`（默认机体 ST-Link）、`--csv`（默认 `bb_YYYYmmdd_HHMMSS.csv`）、`--elf`。
 - 连接：pyocd API，**500 kHz**（1.8 MHz 持续读会 TransferFault）。
-- **IWDG 冻结**：固件启动时置 `DBGMCU->APB1FZ` 的 `DBG_IWDG_STOP`；
-  pyocd halt 期间看门狗停止计数，读 60 KB 多久都不会复位。正常飞行不受影响。
+- **导出不 halt**：pyocd 用 `connect_mode=attach`，核心继续跑、`mon` 继续喂狗；
+  60 KB 读取期间不会触发 IWDG。实测 `DBG_IWDG_STOP` 在本板 halt 5 s 仍会复位
+  （debug-log #65），所以不依赖它。
 - 安全：先读 `g_fc_state`；**非 0 直接拒绝导出**，避免带桨时暂停 CPU。
 - 连接后先 `t.resume()`，导出结束再次 `t.resume()`，不把 CPU 留在 halt。
 - 校验：magic/version/rec_size/rate/capacity；`count <= capacity`。
@@ -163,20 +164,19 @@ typedef struct {
 
 ### 有硬件（下次）
 
-4. 断电重启后接 SWD，halt 5 s，读 `g_reset_cause` 与 `g_bb_hdr.magic`，
-   确认没有复位（DBGMCU 冻结生效）。
-5. 连续读 60 KB 缓冲，计时并确认无 TransferFault（500 kHz）。
-6. `IMU_SOFT=1` 解锁、推油门到 1050 以上，SWD 读 `count` 与时间戳：
+4. **attach 模式**连接，读 `g_reset_cause`/`g_bb_hdr.magic`；连续读 60 KB 缓冲，
+   确认无 TransferFault（500 kHz）且不复位。**不要用 halt 模式**（#65）。
+5. `IMU_SOFT=1` 解锁、推油门到 1050 以上，SWD 读 `count` 与时间戳：
    期望 ~2500 条、相邻 `t_ms` 差 4±1（第一条为 0）。
-7. 实际记录一次悬停，导出 CSV，`log_analyze.py` 能读出 `roll/pitch/yawrate` 并给频率结论。
-8. 记录期间 `g_hb_ctl` 正常增长、无 IWDG 复位、`g_fc_loops` 不丢拍。
+6. 实际记录一次悬停，导出 CSV，`log_analyze.py` 能读出 `roll/pitch/yawrate` 并给频率结论。
+7. 记录期间 `g_hb_ctl` 正常增长、无 IWDG 复位、`g_fc_loops` 不丢拍。
 
 ## 6. 风险与对策
 
 | 风险 | 对策 |
 |---|---|
 | RAM 不足/栈溢出 | 60 KB 上限；构建后检查 `size` 与 `_estack` 余量；必要时降到 200 Hz×10 s（48 KB） |
-| 导出时 CPU 被暂停/复位 | 固件置 `DBG_IWDG_STOP` 冻结看门狗；工具导出前后 `resume()`；拒绝 armed 状态 |
+| 导出时 CPU 被暂停/复位 | 工具用 **attach（不 halt）**；拒绝 armed；实测 `DBG_IWDG_STOP` 无效（#65） |
 | 10 s 不够 | 先保留前 10 s；需要更长再走方案 B（Flash） |
 | 陀螺只有 100 Hz | 文档标注；>50 Hz 振荡需先做 G2（IMU 提频） |
 | 记录与参数不一致 | 头部快照 PID/模式/配平参数；后续 G15 加参数哈希 |
@@ -192,7 +192,7 @@ typedef struct {
 ## 8. 交付物
 
 - `firmware/drone/App/bb.c` / `bb.h`（新模块）。
-- `firmware/drone/App/app_tasks.c`（ctl 任务挂钩）、`Core/main.c`（`bb_init()` + `DBG_IWDG_STOP`）。
+- `firmware/drone/App/app_tasks.c`（ctl 任务挂钩）、`Core/main.c`（`bb_init()`）。
 - `firmware/drone/Makefile`（源文件/依赖）。
 - `tools/blackbox.py`、`tests/test_blackbox.py`。
 - `docs/software/blackbox.md`（用法）；`docs/README.md` 导航；`docs/plan/roadmap.md` G3 状态。

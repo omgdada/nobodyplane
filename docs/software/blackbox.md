@@ -39,8 +39,9 @@ python tools\log_analyze.py bb_20261207_153000.csv
 
 - 固定 **500 kHz** SWD；60 KB 约几秒。
 - 工具先读 `g_fc_state`，非 0 直接拒绝。
-- 固件启动置 `DBGMCU` 的 `DBG_IWDG_STOP`：pyocd 暂停 CPU 时看门狗停走，
-  不会 2 s 复位丢数据；导出前后工具都会 `resume()`。
+- **导出用 attach（不 halt）**：pyocd 连接时核心继续运行、`mon` 继续喂狗，
+  读 60 KB 不会触发 IWDG。实测 `DBG_IWDG_STOP` 在本板 halt 5 s 仍会复位（#65），
+  所以**不要用 halt 模式导出**。
 - 默认 CSV 名 `bb_YYYYmmdd_HHMMSS.csv`，列名兼容 `log_analyze.py`。
 
 ## 3. 已知限制

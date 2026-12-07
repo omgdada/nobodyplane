@@ -1,4 +1,4 @@
-﻿# AGENTS.md
+# AGENTS.md
 
 ## 〇、角色定位（专家助理基线）
 
@@ -57,7 +57,7 @@ nobodyplane/
 │   ├── hardware/          hardware-design、pdf-notes（含实测偏差）、schematic-review
 │   ├── links/             wired-link（有线 UART 链路）、wireless-plan
 │   ├── tuning/            pid-tuning、tuning-with-ai
-│   └── log/               debug-log.md —— 64 个已解决问题记录，遇到类似症状先翻它
+│   └── log/               debug-log.md —— 65 个已解决问题记录，遇到类似症状先翻它
 ├── firmware/
 │   ├── controller/        手柄固件（STM32F103C8T6，FreeRTOS）
 │   ├── drone/             机体固件（STM32F411CEU6，FreeRTOS，96 MHz）
@@ -164,7 +164,7 @@ python tools\pid_step_hw.py                    台架 PID 阶跃（见下方约�
 - **台架 PID 阶跃**：`pid_step_hw.py` 会置 `g_rc_arm_override=1`、`g_rc_stick_override=1`，防止手柄 100 Hz 帧覆盖 SWD 下发的 `fc_sp_*` 阶跃；`F_ESTOP` 仍会清两个 override 并停桨。脚本自动解锁且总会解锁/清 override。**电池 ≥3.9 V 且装桨**才能上桨测试；PID 参数只在 RAM，断电后需重新下发（持久化用 `fc.py save`）。SWD 默认 **500 kHz**（1.8 MHz 持续读会 `TransferFault`，见 #62）；脚本**先写 arm override 再写 stick override**，避免未解锁帧把 stick override 清掉。当前台架基线：**kp=2 / kd=0.02 / ki=0**（yaw/pitch P 缩放 0.2），见 #62。
 - 引脚权威来源是各工程的 `Core/board.h`（由 PDF 原理图推导），不要凭记忆改引脚。
 - 新增功能先在 `sim/flight.py` 验证模型，再移植到 C。
-- 排查问题前先查 `docs/log/debug-log.md`（64 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟、首次悬停）。
+- 排查问题前先查 `docs/log/debug-log.md`（65 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟、首次悬停）。
 - 有线链路（手柄→机体 UART，16 字节 RC 帧、脚位、排查流程）见 `docs/links/wired-link.md`；电池采集方案见 `docs/software/battery.md`；参数持久化见 `docs/software/config.md`。
 
 ## 五、附录：决策与交付执行准则（约1500字压缩版）

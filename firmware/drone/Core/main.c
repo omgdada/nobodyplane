@@ -105,8 +105,6 @@ int main(void)
 {
     g_stage = 1;
     clock_init();
-    /* 黑匣子导出时 pyocd 会暂停 CPU；冻结 IWDG，避免 2 s 复位丢数据。 */
-    DBGMCU->APB1FZ |= DBGMCU_APB1_FZ_DBG_IWDG_STOP;
     g_stage = 2;
     uart_init();
     g_stage = 3;

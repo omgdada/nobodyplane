@@ -2437,6 +2437,27 @@ age **280 ms**。IMU `imu_err=0`、`imu_fail=0`、raw 14/14 非零。
 
 ---
 
+## 65. 黑匣子导出：DBG_IWDG_STOP 在本板无效，改用 attach（2026-12-07）
+
+**现象**：halt 5 s 后 `reset=4`（IWDG）、`g_fc_loops=0`、`g_bb_hdr.count=0`，黑匣子数据被清空。
+
+**排查**：
+
+- `DBGMCU->APB1FZ` bit12 = 1，`DHCSR` C_DEBUGEN=1 / C_HALT=1；
+- halt 1.2 s 不复位，5 s 被 IWDG 复位 → 冻结位没有真正停住 IWDG；
+- 复位后固件重新置位，读回来仍是 1（不能只看寄存器判断）。
+
+**解决**：导出工具用 pyocd `connect_mode=attach`（不 halt），核心继续跑、`mon` 继续喂狗；
+60 KB / 500 kHz 读取成功。固件里的 `DBG_IWDG_STOP` 写入已删除，避免假安全。
+
+**验证**：
+
+- 记录：2500 条、10.0 s、250.1 Hz、`t_ms=0/4/8/…/9996`、FULL；
+- 导出：`tools/blackbox.py` 500 kHz 读 60 KB 成功；
+- `log_analyze.py` 读到 2500 行、10.0 s。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |
