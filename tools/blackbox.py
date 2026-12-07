@@ -57,8 +57,10 @@ def decode_header(buf):
         raise ValueError("unsupported version: %d" % version)
     if rec_size != 24:
         raise ValueError("bad record size: %d" % rec_size)
-    if rate_hz == 0 or capacity == 0:
-        raise ValueError("bad rate/capacity: %d/%d" % (rate_hz, capacity))
+    if rate_hz != 250:
+        raise ValueError("bad sample rate: %d" % rate_hz)
+    if capacity == 0 or capacity > 5000:
+        raise ValueError("bad capacity: %d" % capacity)
     if count > capacity:
         raise ValueError("count %d > capacity %d" % (count, capacity))
     return {
@@ -104,7 +106,7 @@ def write_csv(path, hdr, recs):
     with open(path, "w", newline="", encoding="utf-8") as f:
         f.write(",".join(CSV_COLUMNS) + "\n")
         for r in recs:
-            f.write("%.3f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,0x%02X\n" % (
+            f.write("%.3f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n" % (
                 r["t"], r["roll"], r["pitch"], r["yawrate"],
                 r["gyro_r"], r["gyro_p"],
                 r["pid_r"], r["pid_p"], r["pid_y"],
@@ -114,7 +116,16 @@ def write_csv(path, hdr, recs):
 def ensure_disarmed(state):
     if state != 0:
         raise RuntimeError(
-            "机体未上锁（state=%d），拒绝导出；请先上锁/拆桨" % state)
+            "机体已解锁（state=%d），拒绝导出；请先上锁/拆桨" % state)
+
+
+def session_options(freq):
+    """attach 不 halt CPU：先读状态再决定是否继续，避免带桨时暂停控制环。"""
+    return {
+        "auto_unlock": True,
+        "frequency": freq,
+        "connect_mode": "attach",
+    }
 
 
 def main():
@@ -143,7 +154,7 @@ def main():
 
     session = ConnectHelper.session_with_chosen_probe(
         unique_id=args.uid, target_override="cortex_m",
-        options={"auto_unlock": True, "frequency": args.freq})
+        options=session_options(args.freq))
     with session:
         t = session.board.target
         t.resume()
@@ -158,7 +169,13 @@ def main():
             raise SystemExit(2)
 
         raw_hdr = bytes(t.read_memory_block8(syms["g_bb_hdr"], HDR_SIZE))
-        hdr = decode_header(raw_hdr)
+        try:
+            hdr = decode_header(raw_hdr)
+        except ValueError as e:
+            print("黑匣子头部无效：%s" % e)
+            print("确认 --elf 与当前固件一致（IMU_SOFT=1 与默认构建地址不同）")
+            t.resume()
+            raise SystemExit(3)
         count = hdr["count"]
         if count == 0:
             print("黑匣子为空（count=0）；先解锁飞行一次再导出")
@@ -174,6 +191,16 @@ def main():
             chunks.append(bytes(t.read_memory_block8(
                 syms["g_bb_buf"] + off, n)))
             off += n
+
+        # 读的过程中如果被解锁，缓冲可能被新飞行覆盖：再检查一次。
+        state2 = int.from_bytes(
+            bytes(t.read_memory_block8(syms["g_fc_state"], 4)), "little")
+        try:
+            ensure_disarmed(state2)
+        except RuntimeError as e:
+            print(str(e))
+            t.resume()
+            raise SystemExit(2)
         t.resume()
 
     recs = decode_records(b"".join(chunks), count)
@@ -181,8 +208,9 @@ def main():
 
     dur = (hdr["end_ms"] - hdr["start_ms"]) / 1000.0
     rate = (count / dur) if dur > 0 else 0.0
+    full = (hdr["flags"] & 0x20) or (count == hdr["capacity"])
     print("黑匣子: %d 条, %.2f s, %.1f Hz%s" % (
-        count, dur, rate, " (FULL)" if hdr["flags"] & 0x20 else ""))
+        count, dur, rate, " (FULL)" if full else ""))
     print("参数: kp=%.2f ki=%.2f kd=%.3f kpa=%.1f maxout=%d idle=%d" % (
         hdr["kp"], hdr["ki"], hdr["kd"], hdr["kpa"],
         hdr["maxout"], hdr["idle"]))

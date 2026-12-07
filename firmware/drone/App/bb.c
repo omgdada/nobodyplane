@@ -16,6 +16,7 @@ static uint32_t s_decim;
 static uint32_t s_thr_ms;
 static uint32_t s_idle_ms;
 static uint32_t s_start_ms;
+static uint32_t s_flip_base;   /* 本次解锁时的 g_flip_trig 基线 */
 
 static int32_t bb_thr(void)
 {
@@ -64,6 +65,7 @@ void bb_arm(uint32_t now_ms)
     s_thr_ms  = 0;
     s_idle_ms = 0;
     s_start_ms = 0;
+    s_flip_base = g_flip_trig;
     s_state = BB_WAIT;
 }
 
@@ -89,12 +91,14 @@ void bb_tick(uint32_t now_ms)
     if (s_state == BB_WAIT) {
         if (bb_thr() > 1050) {
             if (++s_thr_ms >= 200u) {
-                bb_begin(now_ms);
+                bb_begin(now_ms);   /* 不 return：本拍就写第一条，t_ms=0 */
+            } else {
+                return;
             }
         } else {
             s_thr_ms = 0;
+            return;
         }
-        return;
     }
 
     if (s_state != BB_REC) {
@@ -138,11 +142,11 @@ void bb_tick(uint32_t now_ms)
         r->motor[i] = (uint8_t)((d + 2u) / 4u);
     }
 
-    uint8_t f = BB_F_ARMED;
+    uint8_t f = (g_fc_state != 0u) ? BB_F_ARMED : 0u;
     if (rc_rx_lost()) {
         f |= BB_F_FAILSAFE;
     }
-    if (g_flip_trig != 0u) {
+    if (g_flip_trig != s_flip_base) {
         f |= BB_F_FLIP;
     }
     if ((g_batt_flags & BATT_F_LOW) != 0u) {
@@ -156,4 +160,8 @@ void bb_tick(uint32_t now_ms)
 
     g_bb_hdr.count++;
     g_bb_hdr.end_ms = now_ms;
+    if (g_bb_hdr.count >= BB_CAP) {
+        g_bb_hdr.flags |= BB_F_FULL;
+        s_state = BB_STOPPED;
+    }
 }

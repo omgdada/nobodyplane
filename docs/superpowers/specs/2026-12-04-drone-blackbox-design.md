@@ -74,7 +74,7 @@ typedef struct {
     int16_t  pid[3];    /* 千分比，来自 g_pid_out */
     uint8_t  motor[4];  /* 0..250 = 0..1000‰（d/4，四舍五入） */
     uint8_t  flags;     /* bit0=armed  bit1=failsafe  bit2=flip
-                           bit3=lowbat  bit4=thr_cap  bit5=full */
+                           bit3=lowbat  bit4=thr_cap  bit5=full（仅头部） */
     uint8_t  rsv;       /* 0 */
 } bb_rec_t;             /* _Static_assert(sizeof == 24) */
 ```
@@ -89,7 +89,7 @@ typedef struct {
     uint16_t rate_hz;    /* 250 */
     uint16_t capacity;   /* 2500 */
     uint16_t count;      /* 已写条数 */
-    uint16_t flags;      /* bit0=full */
+    uint16_t flags;      /* bit5 = full (0x20) */
     uint32_t start_ms;   /* 解锁时刻 millis() */
     uint32_t end_ms;     /* 最后一条的 millis() */
     float    kp, ki, kd, kpa;

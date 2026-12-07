@@ -24,7 +24,7 @@
 | `angle[2]` | i16 | roll/pitch，deg（100 Hz） |
 | `pid[3]` | i16 | roll/pitch/yaw，‰ |
 | `motor[4]` | u8 | 0..250 = 0..1000‰ |
-| `flags` | u8 | armed/failsafe/flip/lowbat/thrcap/full |
+| `flags` | u8 | armed/failsafe/flip/lowbat/thrcap；`FULL` 只在头部 |
 
 头部自带 `kp/ki/kd/kpa/maxout/idle`、`kp_scale/ki_scale`、`stab/pid_mask/
 batt_comp/sp_scale/trim`，回放时不需要另查参数。

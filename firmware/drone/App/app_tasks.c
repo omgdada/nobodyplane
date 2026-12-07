@@ -144,13 +144,15 @@ static void control_task(void *arg)
             int bb_armed = (g_fc_state != 0);
             if (bb_armed && !s_bb_armed) {
                 bb_arm(now);
-            } else if (!bb_armed && s_bb_armed) {
+            }
+            if (s_bb_armed) {
+                /* 上锁/翻转/失控的那一拍也记一条，带上故障标志 */
+                bb_tick(now);
+            }
+            if (!bb_armed && s_bb_armed) {
                 bb_stop(now);
             }
             s_bb_armed = (uint32_t)bb_armed;
-            if (bb_armed) {
-                bb_tick(now);
-            }
         }
 
         g_hb_ctl++;

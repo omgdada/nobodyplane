@@ -56,6 +56,24 @@ class TestBlackboxHeader(unittest.TestCase):
         with self.assertRaises(ValueError):
             blackbox.decode_header(bytes(hdr))
 
+    def test_decode_header_rejects_bad_version(self):
+        raw = bytearray(blackbox.make_test_header())
+        struct.pack_into("<H", raw, 4, 2)
+        with self.assertRaises(ValueError):
+            blackbox.decode_header(bytes(raw))
+
+    def test_decode_header_rejects_bad_rec_size(self):
+        raw = bytearray(blackbox.make_test_header())
+        struct.pack_into("<H", raw, 6, 32)
+        with self.assertRaises(ValueError):
+            blackbox.decode_header(bytes(raw))
+
+    def test_decode_header_rejects_bad_rate(self):
+        raw = bytearray(blackbox.make_test_header())
+        struct.pack_into("<H", raw, 8, 500)
+        with self.assertRaises(ValueError):
+            blackbox.decode_header(bytes(raw))
+
     def test_decode_header_rejects_count_over_capacity(self):
         raw = bytearray(blackbox.make_test_header())
         struct.pack_into("<H", raw, 12, 3000)   # count > capacity
@@ -70,6 +88,14 @@ class TestBlackboxSafety(unittest.TestCase):
     def test_ensure_disarmed_refuses_armed(self):
         with self.assertRaises(RuntimeError):
             blackbox.ensure_disarmed(1)
+
+
+class TestBlackboxOptions(unittest.TestCase):
+    def test_connect_mode_is_attach(self):
+        opts = blackbox.session_options(500000)
+        self.assertEqual(opts["connect_mode"], "attach")
+        self.assertEqual(opts["frequency"], 500000)
+        self.assertTrue(opts["auto_unlock"])
 
 
 class TestBlackboxCsv(unittest.TestCase):
@@ -93,6 +119,22 @@ class TestBlackboxCsv(unittest.TestCase):
         cols = lines[0].split(",")
         for need in ("t", "roll", "pitch", "yawrate"):
             self.assertIn(need, cols)
+
+    def test_csv_is_readable_by_log_analyze(self):
+        import log_analyze
+        hdr = blackbox.decode_header(blackbox.make_test_header())
+        recs = blackbox.decode_records(
+            struct.pack(blackbox.REC_FMT,
+                        123, 1, -2, 3, 4, -5, 6, -7, 8,
+                        10, 20, 30, 40, 0x01, 0), 1)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "bb.csv")
+            blackbox.write_csv(path, hdr, recs)
+            rows = log_analyze.load_csv(path)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["roll"], 4)
+        self.assertEqual(rows[0]["pitch"], -5)
+        self.assertEqual(rows[0]["yawrate"], 3)
 
 
 if __name__ == "__main__":
