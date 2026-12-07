@@ -14,6 +14,7 @@
 #include "status.h"
 #include "cli.h"
 #include "cfg.h"
+#include "bb.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -102,6 +103,7 @@ static void control_task(void *arg)
     uint32_t lp_since = 0;
     int      lp_armed_prev = -1;
 #endif
+    static uint32_t s_bb_armed = 0;
 
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -137,6 +139,20 @@ static void control_task(void *arg)
         }
 
         fc_step();
+
+        {
+            int bb_armed = (g_fc_state != 0);
+            if (bb_armed && !s_bb_armed) {
+                bb_arm(now);
+            } else if (!bb_armed && s_bb_armed) {
+                bb_stop(now);
+            }
+            s_bb_armed = (uint32_t)bb_armed;
+            if (bb_armed) {
+                bb_tick(now);
+            }
+        }
+
         g_hb_ctl++;
     }
 }

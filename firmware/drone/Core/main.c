@@ -34,6 +34,7 @@
 #include "app_tasks.h"
 #include "status.h"
 #include "cfg.h"
+#include "bb.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -104,6 +105,8 @@ int main(void)
 {
     g_stage = 1;
     clock_init();
+    /* 黑匣子导出时 pyocd 会暂停 CPU；冻结 IWDG，避免 2 s 复位丢数据。 */
+    DBGMCU->APB1FZ |= DBGMCU_APB1_FZ_DBG_IWDG_STOP;
     g_stage = 2;
     uart_init();
     g_stage = 3;
@@ -115,6 +118,7 @@ int main(void)
     batt_init();
     tlm_init();
     cfg_load();          /* restore trim / idle / PID from flash, if valid */
+    bb_init();           /* black box: header constants, count=0 */
 
 #if CLK_MHZ >= 48
     /* USB CDC 默认关闭：飞行/台架都不需要它，而它一旦初始化，
