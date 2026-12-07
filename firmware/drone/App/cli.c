@@ -13,6 +13,7 @@
 #include "rc_rx.h"
 #include "i2c.h"
 #include "baro.h"
+#include "bb.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -79,6 +80,7 @@ void handle_line(char *line)
         log_printf("batt delay <ms> | batt ramp <ms> | batt hold <ms>\r\n");
         log_printf("save                           (write trim/PID to flash)\r\n");
         log_printf("baro                           (read BMP280: T / P / altitude)\r\n");
+        log_printf("bb                             (blackbox count/capacity)\r\n");
         return;
     }
     if (strcmp(line, "save") == 0) {
@@ -88,6 +90,16 @@ void handle_line(char *line)
     }
     if (strcmp(line, "baro") == 0) {
         baro_print();
+        return;
+    }
+    if (strcmp(line, "bb") == 0) {
+        log_printf("bb: magic=%08lX v%u count=%u/%u rate=%u full=%u\r\n",
+                   (unsigned long)g_bb_hdr.magic,
+                   (unsigned)g_bb_hdr.version,
+                   (unsigned)g_bb_hdr.count,
+                   (unsigned)g_bb_hdr.capacity,
+                   (unsigned)g_bb_hdr.rate_hz,
+                   (unsigned)((g_bb_hdr.flags & BB_F_FULL) ? 1u : 0u));
         return;
     }
     if (strncmp(line, "batt", 4) == 0) {
