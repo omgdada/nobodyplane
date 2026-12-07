@@ -31,6 +31,7 @@ C_SOURCES = \
   App/tlm.c \
   App/cli.c \
   App/cfg.c \
+  App/bb.c \
   App/baro.c \
   App/baro_calc.c \
   App/app_tasks.c \
