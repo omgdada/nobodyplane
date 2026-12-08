@@ -15,8 +15,11 @@ SZ       = $(PREFIX)size
 
 LDSCRIPT = STM32F411CEUx_FLASH.ld
 
-# cfg 扇区 3 从 0x0800C000（48 KB）开始；固件镜像不得超过这里。
-FLASH_CFG_ADDR = 49152
+# cfg 扇区 3 从 0x0800C000（48 KB）开始；留 1 KB guard band：
+# 软预算 44 KB（评审），硬上限 47 KB（链接/构建失败）。
+FLASH_CFG_ADDR   = 49152
+FLASH_HARD_LIMIT = 48128
+FLASH_SOFT_LIMIT = 45056
 PYTHON ?= python
 
 C_SOURCES = \
@@ -110,7 +113,7 @@ $(BUILD)/%.hex: $(BUILD)/%.elf
 
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(CP) -O binary -S $< $@
-	@$(PYTHON) -c "import os,sys; n=os.path.getsize('$@'); lim=$(FLASH_CFG_ADDR); print('flash image: %d / %d B (%.1f%% of cfg sector)' % (n, lim, 100.0*n/lim)); sys.exit(1 if n > lim else 0)"
+	@$(PYTHON) -c "import os,sys; n=os.path.getsize('$@'); hard=$(FLASH_HARD_LIMIT); soft=$(FLASH_SOFT_LIMIT); print('flash image: %d / %d B (%.1f%% of 47 KB hard budget)' % (n, hard, 100.0*n/hard)); print('  headroom: %d B (soft budget %d B)' % (hard - n, soft)); print('  WARNING: over soft budget' if n > soft else '  soft budget: OK'); sys.exit(1 if n > hard else 0)"
 
 $(BUILD):
 	@mkdir -p $@

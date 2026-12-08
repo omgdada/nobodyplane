@@ -2479,6 +2479,24 @@ age **280 ms**。IMU `imu_err=0`、`imu_fail=0`、raw 14/14 非零。
 
 ---
 
+## 67. Flash 护栏加固：1 KB guard band + 软/硬预算 + CI 负向测试（2026-12-08）
+
+**背景**：#66 的 48 KB 精确断言仍贴着边界，只剩 ~7 KB。
+
+**加固**：
+
+- 硬上限降到 **47 KB（`0x0800BC00`）**，留 1 KB guard band；软预算 **44 KB**（只警告）；
+- 链接 ASSERT + Makefile bin 检查（>47 KB 失败，>44 KB WARNING）+ `cfg_save` -5；
+- CI 增加 **negative test**：把 ASSERT 临时降到 36 KB，构建必须失败；
+- 新增 `docs/software/flash-map.md`（扇区表、预算、规则）。
+
+**当前**：默认 bin **42,000 B（87.3%）**，余 **6,128 B**；`IMU_SOFT=1` 41,012 B；
+旧 prebuilt 36,352 B。
+
+**验证**：正常构建通过；36 KB 负向构建按预期失败；CI 全绿。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

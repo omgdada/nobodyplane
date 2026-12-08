@@ -57,7 +57,7 @@ nobodyplane/
 │   ├── hardware/          hardware-design、pdf-notes（含实测偏差）、schematic-review
 │   ├── links/             wired-link（有线 UART 链路）、wireless-plan
 │   ├── tuning/            pid-tuning、tuning-with-ai
-│   └── log/               debug-log.md —— 66 个已解决问题记录，遇到类似症状先翻它
+│   └── log/               debug-log.md —— 67 个已解决问题记录，遇到类似症状先翻它
 ├── firmware/
 │   ├── controller/        手柄固件（STM32F103C8T6，FreeRTOS）
 │   ├── drone/             机体固件（STM32F411CEU6，FreeRTOS，96 MHz）
@@ -88,7 +88,7 @@ nobodyplane/
 - **LED 灯语**（机体，M1=DS1 / M2=D2 / M3=DS2 / M4=D1）：DS1 = nRF51 P0.08（状态，经 USART2）；DS2 = PB12 蓝（解锁/失控常亮）；D1 = PA6 蓝心跳 / PA7 红事件（高有效）；D2 = PC13 红失控 / PC14 蓝状态（低有效，微亮）。D1/D2 两组 G/R 网络接法相反。全表见 `docs/software/led-status.md`。
 - **实测硬件偏差**（与原理图不符，以实测为准，见 `docs/hardware/pdf-notes.md` §5）：机体 HSE 晶振 **16 MHz**（图上写 8 MHz）→ SYSCLK 实际 **96 MHz**，`s_hz` 必须是 96e6；机体 R22 实装 **100 Ω**（图上 10 kΩ，原值导致 M2 栅极分压失效）。
 - **两块 ST-Link**（2026-11-24 实测确认）：`52FF70067572554905300867` = **drone**（IDCODE 0x431，512 KB，`-t stm32f411ce`）；`B55B5A1A00000000AEA0E701` = **handset**（IDCODE 0x410，64 KB，`-t stm32f103rc`）。早期笔记曾把两者记反。
-- 固件体积：controller 19.1 KB text / 12.9 KB bss（含 8 KB FreeRTOS 堆）；drone **39.8 KB text（IMU_SOFT）/ 40.8 KB（默认）+ 90.2 KB bss（含 60 KB 黑匣子）**，bin **42,000 B**，距 cfg 扇区 48 KB 余 ~7.1 KB；nRF51 4.2 KB text。
+- 固件体积：controller 19.1 KB text / 12.9 KB bss（含 8 KB FreeRTOS 堆）；drone **39.8 KB text（IMU_SOFT）/ 40.8 KB（默认）+ 90.2 KB bss（含 60 KB 黑匣子）**，bin **42,000 B**，硬预算 **47 KB**（`0x0800BC00`，1 KB guard），余 **6,128 B**；软预算 44 KB；分区表 `docs/software/flash-map.md`；nRF51 4.2 KB text。
 
 ## 四、常用命令和约定
 
@@ -164,7 +164,7 @@ python tools\pid_step_hw.py                    台架 PID 阶跃（见下方约�
 - **台架 PID 阶跃**：`pid_step_hw.py` 会置 `g_rc_arm_override=1`、`g_rc_stick_override=1`，防止手柄 100 Hz 帧覆盖 SWD 下发的 `fc_sp_*` 阶跃；`F_ESTOP` 仍会清两个 override 并停桨。脚本自动解锁且总会解锁/清 override。**电池 ≥3.9 V 且装桨**才能上桨测试；PID 参数只在 RAM，断电后需重新下发（持久化用 `fc.py save`）。SWD 默认 **500 kHz**（1.8 MHz 持续读会 `TransferFault`，见 #62）；脚本**先写 arm override 再写 stick override**，避免未解锁帧把 stick override 清掉。当前台架基线：**kp=2 / kd=0.02 / ki=0**（yaw/pitch P 缩放 0.2），见 #62。
 - 引脚权威来源是各工程的 `Core/board.h`（由 PDF 原理图推导），不要凭记忆改引脚。
 - 新增功能先在 `sim/flight.py` 验证模型，再移植到 C。
-- 排查问题前先查 `docs/log/debug-log.md`（66 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟、首次悬停）。
+- 排查问题前先查 `docs/log/debug-log.md`（67 个已解决案例，覆盖 SWD 接线、向量表、LED 极性、时钟/BRR、UART ORE、命令解析、R22、IMU、USB CDC、双端 FreeRTOS 移植、手柄 IWDG 栈溢出、UI 电压/栈、台架 PID override、待机低功耗、SWD 时钟、首次悬停）。
 - 有线链路（手柄→机体 UART，16 字节 RC 帧、脚位、排查流程）见 `docs/links/wired-link.md`；电池采集方案见 `docs/software/battery.md`；参数持久化见 `docs/software/config.md`。
 
 ## 五、附录：决策与交付执行准则（约1500字压缩版）

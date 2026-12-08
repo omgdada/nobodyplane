@@ -113,6 +113,6 @@ SECTIONS
 
   /* 高危护栏：固件镜像（含 .data 的 Flash LMA）不能进入 cfg 扇区 3。
    * cfg 从 0x0800C000（48 KB）开始，越界后 fc.py save 会擦掉固件自身。 */
-  ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x0800C000,
-         "firmware overlaps cfg sector 3 at 0x0800C000; reduce code or move config")
+  ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x0800BC00,
+         "firmware exceeds the 47 KB budget before cfg sector 3 (0x0800C000)")
 }

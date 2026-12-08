@@ -2,7 +2,7 @@
 
 > **最后更新：2026-12-04**
 > 一句话：**软件侧全部就绪（机体 + 手柄都跑 FreeRTOS），GY-521 已上机、台架 PID 通过；2026-12-04 首次悬停发现 roll 高频摆动 + 左侧推力弱（M3 最后离地），下一步先做左右配平。**
-> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（66 条）。
+> 文档导航见 [`docs/README.md`](../README.md)；排查过程见 [`debug-log.md`](../log/debug-log.md)（67 条）。
 > **当前任务（2026-12-04）**：左右推力配平（M2/M3）+ 重新悬停验证；
 > 卡点见 §3.1（只剩无线），下一步见 §4 的 **P-1**；
 > **与开源项目对照后的功能待办见 §4.5（G1~G18）。**
@@ -268,8 +268,9 @@
 存储预算：sector 4~7 共 448 KB；500 Hz × 16 B = 8 KB/s → 约 **56 s**。要更长就降到 250 Hz，或只记"变化量 + 关键事件"。
 
 > **Flash 上限（2026-12-08）**：cfg 扇区 3 从 `0x0800C000`（48 KB）开始。
-> 链接脚本 `ASSERT` + Makefile bin 大小检查 + `cfg_save` 运行期兜底（返回 -5）。
-> 当前 bin **42,000 B（85.4%）**，余 ~7.1 KB；新增 G4~G17 前先看 `flash image` 行。
+> **硬预算 47 KB（`0x0800BC00`，1 KB guard）**、软预算 44 KB；链接 ASSERT +
+> Makefile 检查 + `cfg_save` -5 + CI negative test。当前 bin **42,000 B（87.3%）**，
+> 余 **6,128 B**；扇区表见 [`software/flash-map.md`](../software/flash-map.md)。
 
 ---
 

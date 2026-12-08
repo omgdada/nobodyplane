@@ -37,3 +37,11 @@ jobs:
         run: |
           make -C firmware/controller clean
           make -C firmware/controller
+
+      - name: Flash size gate must reject an oversized image
+        run: |
+          sed 's/0x0800BC00/0x08009000/' firmware/drone/STM32F411CEUx_FLASH.ld > /tmp/overlap.ld
+          if make -C firmware/drone BUILD=/tmp/build_neg LDSCRIPT=/tmp/overlap.ld; then
+            echo "ERROR: flash gate did not reject the oversized image"
+            exit 1
+          fi
