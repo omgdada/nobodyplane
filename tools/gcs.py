@@ -24,6 +24,7 @@ import os
 import sys
 import time
 import csv
+import replay_core
 import math
 import threading
 import ctypes
@@ -209,6 +210,53 @@ class DemoSource(object):
         return line + "\r\n"
 
 
+class ReplaySource(object):
+    """把黑匣子 CSV 当成一个可暂停/拖动/变速的遥测源。"""
+
+    def __init__(self, path, speed=1.0):
+        self.rows = replay_core.load_blackbox(path)
+        self.t0 = self.rows[0]["t"]
+        self.t1 = self.rows[-1]["t"]
+        self.t = self.t0
+        self.speed = float(speed)
+        self.paused = False
+        self.lock = threading.Lock()
+        self.last_wall = time.time()
+
+    def duration(self):
+        return max(0.001, self.t1 - self.t0)
+
+    def seek(self, t):
+        with self.lock:
+            self.t = max(self.t0, min(self.t1, float(t)))
+            self.last_wall = time.time()
+
+    def set_speed(self, s):
+        with self.lock:
+            self.speed = float(s)
+
+    def set_paused(self, p):
+        with self.lock:
+            self.paused = bool(p)
+            self.last_wall = time.time()
+
+    def position(self):
+        with self.lock:
+            return (self.t - self.t0) / self.duration()
+
+    def read(self):
+        now = time.time()
+        with self.lock:
+            dt = now - self.last_wall
+            self.last_wall = now
+            if not self.paused:
+                self.t += dt * self.speed
+                if self.t > self.t1:
+                    self.t = self.t1
+            row, idx = replay_core.frame_at(self.rows, self.t)
+            return replay_core.to_d1(row, idx)
+
+
 # ---------------------------------------------------------------- 界面
 
 import tkinter as tk
@@ -219,10 +267,12 @@ from collections import deque
 class Gcs(object):
     SCOPE_N = 600            # 波形保留点数（20 Hz × 30 s）
 
-    def __init__(self, root, port=None, demo=False):
+    def __init__(self, root, port=None, demo=False, replay=None):
         self.root = root
         self.ser = None
         self.demo = None
+        self.replay = None
+        self._seek_guard = False
         self.running = False
         self.buf = b""
         self.last = None
@@ -242,6 +292,8 @@ class Gcs(object):
 
         if demo:
             self.start_demo()
+        elif replay:
+            self.start_replay(replay)
         elif port:
             self.port_var.set(port)
             self.connect()
@@ -270,6 +322,26 @@ class Gcs(object):
 
         self.status = tk.StringVar(value="未连接")
         ttk.Label(top, textvariable=self.status, foreground="#555").pack(side="left", padx=10)
+
+        rbar = ttk.Frame(self.root, padding=(6, 0, 6, 6))
+        rbar.pack(fill="x")
+        ttk.Button(rbar, text="回放 CSV", command=self.choose_replay).pack(side="left")
+        self.replay_scale = ttk.Scale(rbar, from_=0, to=1000, command=self.on_seek)
+        self.replay_scale.pack(side="left", fill="x", expand=True, padx=6)
+        self.replay_scale.state(["disabled"])
+        self.btn_pause = ttk.Button(rbar, text="暂停", command=self.toggle_pause,
+                                    state="disabled")
+        self.btn_pause.pack(side="left")
+        ttk.Label(rbar, text="速度").pack(side="left", padx=(8, 0))
+        self.speed_var = tk.StringVar(value="1.0")
+        self.speed_cb = ttk.Combobox(rbar, textvariable=self.speed_var, width=5,
+                                     values=("0.25", "0.5", "1.0", "2.0"),
+                                     state="disabled")
+        self.speed_cb.pack(side="left", padx=4)
+        self.speed_cb.bind("<<ComboboxSelected>>", lambda _e: self.set_replay_speed())
+        self.replay_label = tk.StringVar(value="")
+        ttk.Label(rbar, textvariable=self.replay_label, foreground="#555").pack(
+            side="left", padx=8)
 
         body = ttk.Frame(self.root, padding=6)
         body.pack(fill="both", expand=True)
@@ -356,6 +428,9 @@ class Gcs(object):
             messagebox.showerror("串口打不开", str(e))
             return
         self.demo = None
+        self.replay = None
+        self._replay_controls(False)
+        self.replay_label.set("")
         self.running = True
         self.btn_conn.config(text="断开")
         self.status.set("已连接 %s @ %s" % (port, self.baud_var.get()))
@@ -367,22 +442,84 @@ class Gcs(object):
         if self.ser:
             self.ser.close()
             self.ser = None
+        self.replay = None
+        self._replay_controls(False)
+        self.replay_label.set("")
         self.btn_conn.config(text="连接")
         self.status.set("未连接")
 
     def start_demo(self):
         if self.ser:
             self.disconnect()
+        self.replay = None
+        self._replay_controls(False)
         self.demo = DemoSource()
         self.running = True
         self.btn_conn.config(text="断开")
         self.status.set("演示模式（无硬件）")
         threading.Thread(target=self._reader, daemon=True).start()
 
+    # ---------------- 黑匣子回放 ----------------
+    def _replay_controls(self, on):
+        st = ["!disabled"] if on else ["disabled"]
+        self.replay_scale.state(st)
+        self.btn_pause.state(st)
+        self.speed_cb.state(st)
+
+    def choose_replay(self):
+        path = filedialog.askopenfilename(
+            title="选择黑匣子 CSV", filetypes=[("CSV", "*.csv")])
+        if path:
+            self.start_replay(path)
+
+    def start_replay(self, path):
+        if self.ser:
+            self.disconnect()
+        self.demo = None
+        self.replay = ReplaySource(path)
+        self.running = True
+        self.btn_conn.config(text="断开")
+        self.status.set("回放 %s" % os.path.basename(path))
+        n = len(self.replay.rows)
+        self.replay_label.set("%.2f s / %.0f Hz" % (
+            self.replay.duration(),
+            (n - 1) / self.replay.duration() if n > 1 else 0))
+        self._replay_controls(True)
+        self.btn_pause.config(text="暂停")
+        self.speed_var.set("1.0")
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def toggle_pause(self):
+        if not self.replay:
+            return
+        self.replay.set_paused(not self.replay.paused)
+        self.btn_pause.config(text="继续" if self.replay.paused else "暂停")
+
+    def set_replay_speed(self):
+        if not self.replay:
+            return
+        try:
+            self.replay.set_speed(float(self.speed_var.get()))
+        except ValueError:
+            pass
+
+    def on_seek(self, value):
+        if not self.replay or self._seek_guard:
+            return
+        t = self.replay.t0 + self.replay.duration() * float(value) / 1000.0
+        self.replay.seek(t)
+        self.last = None
+        for k in self.hist:
+            self.hist[k].clear()
+            self.hist[k].extend([0] * self.SCOPE_N)
+
     def _reader(self):
         while self.running:
             if self.demo:
                 chunk = self.demo.read().encode()
+                time.sleep(0.05)
+            elif self.replay:
+                chunk = self.replay.read().encode()
                 time.sleep(0.05)
             elif self.ser:
                 try:
@@ -463,6 +600,10 @@ class Gcs(object):
     # ---------------- 刷新 ----------------
     def _tick(self):
         d = self.last
+        if self.replay:
+            self._seek_guard = True
+            self.replay_scale.set(self.replay.position() * 1000.0)
+            self._seek_guard = False
         if d:
             for k, v in self.vars.items():
                 if k == "state":
@@ -557,12 +698,20 @@ class Gcs(object):
 def main():
     argv = sys.argv[1:]
     demo = "--demo" in argv
+    replay = None
     port = None
-    for a in argv:
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--replay" and i + 1 < len(argv):
+            replay = argv[i + 1]
+            i += 2
+            continue
         if a.upper().startswith("COM"):
             port = a
+        i += 1
     root = tk.Tk()
-    Gcs(root, port=port, demo=demo)
+    Gcs(root, port=port, demo=demo, replay=replay)
     root.mainloop()
 
 

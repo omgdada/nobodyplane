@@ -58,3 +58,14 @@ python tools\log_analyze.py bb_20261207_153000.csv
 2. 连续读 60 KB 缓冲，确认无 `TransferFault`。
 3. `IMU_SOFT=1` 解锁、油门 >1050，读 `count` 与 `t_ms`：约 2500 条、间隔 4±1 ms。
 4. 实际悬停一次，导出 CSV，`log_analyze.py` 能给出 roll/pitch/yawrate 频率结论。
+
+## 5. 回放（G14）
+
+```powershell
+python tools\gcs.py --replay bb_20261207_153000.csv
+```
+
+- 时间轴可拖动，支持暂停/继续、0.25×/0.5×/1×/2× 速度；
+- 姿态球、电机条、波形与 CSV 时间对齐；
+- 黑匣子没记油门和电池电压，回放里 `thr`/`batt` 显示 0，**不是真实值**；
+- 回放核心在 `tools/replay_core.py`，主机测试 `tests/test_replay_core.py`。
