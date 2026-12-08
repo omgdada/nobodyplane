@@ -15,7 +15,7 @@
 extern volatile uint32_t g_cfg_save_req;
 extern volatile uint32_t g_cfg_save_ok;
 extern volatile uint32_t g_cfg_save_err;
-extern volatile int32_t  g_cfg_last_err;  /* 0=ok, -1=unlock, -2=erase, -3=program, -4=verify */
+extern volatile int32_t  g_cfg_last_err;  /* 0=ok, -1=unlock, -2=erase, -3=program, -4=verify, -5=overlap cfg */
 extern volatile uint32_t g_cfg_loaded;   /* 1 = boot restored a saved config */
 
 int cfg_load(void);

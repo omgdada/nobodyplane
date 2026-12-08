@@ -35,7 +35,7 @@
 | Flash 扇区 | **3**（`0x0800C000 .. 0x0800FFFF`，16 KB） |
 | 格式 | `magic "NBPC"` + version + size + 参数 + **CRC32** |
 | 校验 | magic / version / size / CRC32 任一不符 → 用默认值 |
-| 固件上限 | 代码必须 < `0x0800C000`（当前 ~35 KB，余量 ~12 KB） |
+| 固件上限 | **镜像（含 .data）≤ `0x0800C000`**；链接脚本 ASSERT + Makefile bin 检查 + `cfg_save` 返回 **-5** 兜底；当前 bin **42,000 B（85.4%）**，余 ~7.1 KB |
 
 > 扇区 3 是 16 KB，擦除约 250 ms。F411 的 128 KB 大扇区擦除要 1~2 s，
 > 可能超过 IWDG 的 2 s 超时，所以选小扇区。

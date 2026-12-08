@@ -2458,6 +2458,27 @@ age **280 ms**。IMU `imu_err=0`、`imu_fail=0`、raw 14/14 非零。
 
 ---
 
+## 66. 固件增长逼近 cfg 扇区：链接期 ASSERT + bin 检查 + cfg_save 兜底（2026-12-08）
+
+**风险**：cfg 扇区 3 从 `0x0800C000`（48 KB）开始；固件 bin 已 **41,952 B**（约 41 KB），
+只剩 ~7 KB。如果代码跨过 48 KB，`fc.py save` 擦扇区 3 时会**擦掉固件自身** → 变砖。
+
+**根因**：文档/路线图长期写“~35 KB、余 14 KB”，新增黑匣子、preflight、trim 后
+没有重新核对 `text+data` 与 `0x0800C000`；链接脚本没有上限断言，构建“成功”不代表安全。
+
+**修复**：
+
+- `STM32F411CEUx_FLASH.ld`：`ASSERT(LOADADDR(.data)+SIZEOF(.data) <= 0x0800C000, ...)`；
+- `Makefile`：生成 bin 后检查大小，超过 49152 B 直接失败，并打印占比；
+- `cfg_save()`：运行期用 `_sidata/_sdata/_edata` 算镜像末尾，越界返回 **-5**，拒绝擦除；
+- 文档：config.md / AGENTS / roadmap 写死 48 KB 限制与当前余量。
+
+**验证**：正常构建 `flash image: 42000 / 49152 B (85.4%)`；
+把 ASSERT 临时降到 36 KB，链接按预期失败并打印 `firmware overlaps cfg sector 3...`；
+恢复 0x0800C000 后构建通过。
+
+---
+
 ## 附：已验证可用的关键参数
 
 | 项目 | 值 | 说明 |

@@ -15,6 +15,10 @@ SZ       = $(PREFIX)size
 
 LDSCRIPT = STM32F411CEUx_FLASH.ld
 
+# cfg 扇区 3 从 0x0800C000（48 KB）开始；固件镜像不得超过这里。
+FLASH_CFG_ADDR = 49152
+PYTHON ?= python
+
 C_SOURCES = \
   Core/main.c \
   Core/clock.c \
@@ -106,6 +110,7 @@ $(BUILD)/%.hex: $(BUILD)/%.elf
 
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(CP) -O binary -S $< $@
+	@$(PYTHON) -c "import os,sys; n=os.path.getsize('$@'); lim=$(FLASH_CFG_ADDR); print('flash image: %d / %d B (%.1f%% of cfg sector)' % (n, lim, 100.0*n/lim)); sys.exit(1 if n > lim else 0)"
 
 $(BUILD):
 	@mkdir -p $@

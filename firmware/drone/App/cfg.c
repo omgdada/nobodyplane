@@ -8,6 +8,11 @@
 #include <stddef.h>
 #include <string.h>
 
+/* 链接脚本符号：.data 的 Flash LMA 与 RAM VMA，用来算固件镜像末尾。 */
+extern uint32_t _sidata;
+extern uint32_t _sdata;
+extern uint32_t _edata;
+
 /* Sector 3 = 0x0800C000 .. 0x0800FFFF (16 KB). The firmware text ends
  * well below this (currently ~34 KB). Keep it that way. */
 #define CFG_FLASH_ADDR   0x0800C000u
@@ -255,6 +260,15 @@ int cfg_load(void)
 
 int cfg_save(void)
 {
+    /* 运行期兜底：链接期 ASSERT 应已挡住，但防止旧 hex/手工烧录越界。 */
+    uint32_t image_end = (uint32_t)&_sidata
+                       + ((uint32_t)&_edata - (uint32_t)&_sdata);
+    if (image_end > CFG_FLASH_ADDR) {
+        g_cfg_last_err = -5;
+        g_cfg_save_err++;
+        return -5;
+    }
+
     FcConfig c;
     memset(&c, 0, sizeof(c));
 
