@@ -1,4 +1,6 @@
 #include "fc.h"
+#include "pid_core.h"
+#include "mix_core.h"
 #include "motor.h"
 #include "imu.h"
 #include "clock.h"
@@ -107,35 +109,14 @@ volatile uint32_t g_sweep_n = 0;
 
 /* ---------------- 内部状态 ---------------- */
 static int      s_armed = 0;
-static float    s_i[3]  = { 0.0f, 0.0f, 0.0f };
-static int32_t  s_prev_err[3] = { 0, 0, 0 };
+static pid_core_t s_pid[3];
 static uint32_t s_sim_t = 0;
 static float    s_sim_ang_f = 0.0f;    /* 模拟角度用浮点累加，否则 0.05° 会被截断成 0 */
 static float    s_base = 0.0f;         /* 缓启动后的实际油门（千分比） */
 static uint32_t s_flip_cnt = 0;        /* 翻转保护的持续计数（1kHz 即毫秒） */
 static int      s_wdg_on = 0;
 
-/* X 型混控表：每路的 (roll, pitch, yaw) 符号
- *
- * 机体方位（2026-12-02 用户实测纠正）：
- *   M1 右后，M2 左后，M3 左前，M4 右前
- * 桨（实测）：M1/M3 装 A 桨，M2/M4 装 B 桨（对角同种、相邻不同）
- *
- * 符号约定（与 `docs/protocol.md` 一致）：
- *   roll  +  = 右压杆 → 机身向右倾 → **左侧两个电机加速**（M2、M3）
- *   pitch +  = 前推杆 → 机头下压   → **后侧两个电机加速**（M1、M2）
- *   yaw   +  = 向右转  → 反扭矩：**B 桨电机加速**（M2、M4）
- *
- * ⚠️ 2026-12-02：之前的表按 "M1 右前 / M3 左后" 写，位置标错了。
- * 现在按实际接线重排；roll/pitch 的符号已按新位置核对。
- * yaw 列仍需首次试飞确认，反了就整列取反。
- */
-static const int8_t MIX[4][3] = {
-    { -1, +1, -1 },   /* M1 右后（A 桨） */
-    { +1, +1, +1 },   /* M2 左后（B 桨） */
-    { +1, -1, -1 },   /* M3 左前（A 桨） */
-    { -1, -1, +1 },   /* M4 右前（B 桨） */
-};
+/* 混控表与混控计算已移到 mix_core.c（纯函数，主机可测）。 */
 
 static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi)
 {
@@ -183,8 +164,7 @@ void fc_init(void)
 {
     s_armed = 0;    g_fc_state = 0;
     for (int i = 0; i < 3; i++) {
-        s_i[i] = 0.0f;
-        s_prev_err[i] = 0;
+        pid_core_reset(&s_pid[i]);
     }
     motor_stop_all();
 
@@ -241,8 +221,7 @@ int fc_arm(int on)
 
     /* 清积分，避免上次的积累导致突然动作 */
     for (int i = 0; i < 3; i++) {
-        s_i[i] = 0.0f;
-        s_prev_err[i] = 0;
+        pid_core_reset(&s_pid[i]);
     }
     s_armed = 1;
     g_fc_state = 1;
@@ -330,19 +309,9 @@ static void read_attitude(int32_t *roll, int32_t *pitch)
 /* ---------------- PID ---------------- */
 static void pid_axis(int idx, int32_t sp, int32_t meas, float dt, volatile int32_t *out)
 {
-    int32_t err = sp - meas;
-
-    float p = (g_kp * g_kp_scale[idx]) * (float)err;
-
-    s_i[idx] += g_ki * g_ki_scale[idx] * (float)err * dt;
-    if (s_i[idx] >  200.0f) s_i[idx] =  200.0f;
-    if (s_i[idx] < -200.0f) s_i[idx] = -200.0f;
-
-    float d = g_kd * ((float)(err - s_prev_err[idx]) / dt);
-    s_prev_err[idx] = err;
-
-    int32_t v = (int32_t)(p + s_i[idx] + d);
-    *out = clamp_i32(v, -g_fc_max_out, g_fc_max_out);
+    *out = pid_core_step(&s_pid[idx], g_kp, g_ki, g_kd,
+                         g_kp_scale[idx], g_ki_scale[idx],
+                         sp, meas, dt, g_fc_max_out);
 }
 
 /* ---------------- 输出映射（方案 A：统一死区 + 解锁怠速） ----------------
@@ -575,13 +544,14 @@ void fc_step(void)
     }
     g_batt_comp_q8 = kq8;
 
+    int32_t pid_in[3] = { g_pid_out[0], g_pid_out[1], g_pid_out[2] };
+    int32_t trim_in[4] = { g_motor_trim[0], g_motor_trim[1],
+                           g_motor_trim[2], g_motor_trim[3] };
+    int32_t mix_out[4];
+    mix_core(base, pid_in, trim_in, mix_out);
+
     for (int i = 0; i < 4; i++) {
-        int32_t d = base
-                  + g_pid_out[0] * MIX[i][0]
-                  + g_pid_out[1] * MIX[i][1]
-                  + g_pid_out[2] * MIX[i][2]
-                  + g_motor_trim[i];
-        d = clamp_i32(d, 0, 1000);
+        int32_t d = mix_out[i];
         d = map_output(d);
 
         /* 电压补偿：d = idle + (d - idle) × k */

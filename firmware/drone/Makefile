@@ -27,6 +27,9 @@ C_SOURCES = \
   App/motor.c \
   App/rc_rx.c \
   App/fc.c \
+  App/pid_core.c \
+  App/mix_core.c \
+  App/proto_crc.c \
   App/batt.c \
   App/tlm.c \
   App/cli.c \

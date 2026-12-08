@@ -225,8 +225,8 @@
 | **G7** | 在线调参：手柄调参页 + GCS 面板 | 🟡 CLI/UART 已有 | — | 不接电脑改 PID 并 `save` | BF CLI |
 | **G8** | 无线修复（换 U1） | ⛔ 硬件阻塞 | 新芯片 | 空旷 30 m 不丢包 | — |
 | **G9** | 定高：VL53L0X / BMP280 | 🟡 BMP280 驱动已就绪 | 模块到货 | ±10 cm 悬停 30 s | Crazyflie |
-| **G10** | 主机侧 C 测试扩展到 PID / 混控 / 协议 | 🟡 仅 baro | — | 关键模块都有主机测试 | BF CI |
-| **G11** | CI：Actions 跑 unittest + 两种构建 | ⬜ 待做 | G10 | PR 必绿 | BF / ArduPilot |
+| **G10** | 主机侧 C 测试扩展到 PID / 混控 / 协议 | ✅ PID/混控/CRC 主机测试（`tests/host`） | — | 关键模块都有主机测试 | BF CI |
+| **G11** | CI：Actions 跑 unittest + 两种构建 | 🟡 `.github/workflows/ci.yml` 已加，待首次运行 | G10 | PR 必绿 | BF / ArduPilot |
 | **G12** | 串口 bootloader / DFU | ⬜ 待做 | — | 不拆机升级固件 | Crazyflie |
 | **G13** | 固件版本号进 TLM（用 `rsv` 字节） | ⬜ 待做 | — | 手柄/地面站能读版本 | — |
 | **G14** | 日志回放：blackbox → CSV → `gcs.py` 时间轴回放（姿态球/波形联动） | ⬜ 待做 | G3 | 能回放一次 10 s 飞行，时间轴对齐 | BF Blackbox / PID Toolbox |

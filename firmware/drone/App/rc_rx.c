@@ -1,4 +1,5 @@
 #include "rc_rx.h"
+#include "proto_crc.h"
 #include "uart.h"
 #include "motor.h"
 #include "clock.h"
@@ -43,18 +44,6 @@ volatile uint32_t g_rc_lost_cnt = 0;
 static uint32_t s_crc_err = 0;
 
 /* ---------------- 工具 ---------------- */
-static uint16_t crc16(const uint8_t *d, int len)
-{
-    uint16_t crc = 0xFFFF;
-    for (int i = 0; i < len; i++) {
-        crc ^= (uint16_t)d[i] << 8;
-        for (int b = 0; b < 8; b++) {
-            crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021)
-                                 : (uint16_t)(crc << 1);
-        }
-    }
-    return crc;
-}
 
 static int16_t le16(const uint8_t *p)
 {
@@ -144,7 +133,7 @@ int rc_rx_byte(uint8_t b)
             s_idx = 0;
 
             uint16_t got = (uint16_t)(s_buf[14] | ((uint16_t)s_buf[15] << 8));
-            if (crc16(s_buf, 14) == got) {
+            if (proto_crc16(s_buf, 14) == got) {
                 for (int i = 0; i < RC_LEN; i++) {
                     s_frame[i] = s_buf[i];
                 }

@@ -46,7 +46,7 @@ nobodyplane/
 ├── sim/                   纯 Python 仿真（step 0）
 │   ├── flight.py          参考实现：姿态/电机模型，后续 C 移植的对照基准
 │   └── simulator.py       键盘交互模拟器（需真实控制台，msvcrt）；--demo 为脚本化 13.5 s 演示
-├── tests/                 unittest 测试（22 个）
+├── tests/                 unittest 测试（41 个）
 │   ├── test_flight.py     flight.py 模型测试
 │   └── test_batt.py       电池帧/滤波测试
 ├── tools/                 Python 工具脚本（详见"常用命令"）
@@ -98,7 +98,7 @@ nobodyplane/
 python tools\proto.py                          协议自检（帧打包/解包、CRC、UART 重组帧）
 python sim\simulator.py                        交互式键盘模拟器（需真实控制台）
 python sim\simulator.py --demo                 脚本化 13.5 s 演示，无需键盘
-python -m unittest discover -s tests -v        22 个测试；unittest 输出走 stderr，
+python -m unittest discover -s tests -v        41 个测试；unittest 输出走 stderr，
                                                PowerShell 可能报退出码 1，以末尾 OK 为准
 python tools\pid_step.py --mode rate --sweep   PID 阶跃/增益扫频；--csv out.csv 导出轨迹
 python tools\log_analyze.py flight.csv         按频率分类振荡并指出可疑环节（--simulate 0.012 演示）

@@ -6,6 +6,7 @@
 #include "batt.h"
 #include "imu.h"
 #include "rc_rx.h"
+#include "proto_crc.h"
 
 /* TLM 帧字段 */
 #define TLM_MAGIC       0x5A
@@ -18,32 +19,6 @@ volatile uint32_t g_tlm_sent   = 0;
 volatile uint32_t g_tlm_seq    = 0;
 
 static uint32_t s_last_ms = 0;
-
-static uint16_t crc16(const uint8_t *d, int len)
-{
-    uint16_t crc = 0xFFFF;
-    for (int i = 0; i < len; i++) {
-        crc ^= (uint16_t)d[i] << 8;
-        for (int b = 0; b < 8; b++) {
-            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u)
-                                  : (uint16_t)(crc << 1);
-        }
-    }
-    return crc;
-}
-
-static uint8_t crc8(const uint8_t *d, int len)
-{
-    uint8_t crc = 0;
-    for (int i = 0; i < len; i++) {
-        crc ^= d[i];
-        for (int b = 0; b < 8; b++) {
-            crc = (crc & 0x80u) ? (uint8_t)((crc << 1) ^ 0x07u)
-                                : (uint8_t)(crc << 1);
-        }
-    }
-    return crc;
-}
 
 static int16_t clamp_i16(int32_t v)
 {
@@ -154,7 +129,7 @@ static void send_tlm(uint32_t now_ms)
     p[12] = max_motor_pct();
     p[13] = link_quality(now_ms);           /* 链路质量 0~100（按最近 1 秒帧率） */
 
-    uint16_t c = crc16(p, 14);
+    uint16_t c = proto_crc16(p, 14);
     p[14] = (uint8_t)(c & 0xFF);
     p[15] = (uint8_t)((c >> 8) & 0xFF);
 
@@ -163,7 +138,7 @@ static void send_tlm(uint32_t now_ms)
     for (int i = 0; i < TLM_LEN; i++) {
         body[2 + i] = p[i];
     }
-    uint8_t c8 = crc8(body, TLM_LEN + 2);
+    uint8_t c8 = proto_crc8(body, TLM_LEN + 2);
 
     uart_write_byte(0xAA);
     uart_write_byte(0x55);
