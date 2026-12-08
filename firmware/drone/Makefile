@@ -30,6 +30,7 @@ C_SOURCES = \
   App/pid_core.c \
   App/mix_core.c \
   App/proto_crc.c \
+  App/preflight_core.c \
   App/batt.c \
   App/tlm.c \
   App/cli.c \

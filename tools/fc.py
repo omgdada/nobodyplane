@@ -445,6 +445,25 @@ def main(argv):
             return 1
         print("已写入 M%d trim=%d" % (idx, val))
         return 0
+    if c == "preflight":
+        fa = syms["g_preflight_fail_mask"]
+        wa = syms["g_preflight_warn_mask"]
+        r = parse_reads(batch(["read32 0x%08X 4" % fa,
+                               "read32 0x%08X 4" % wa], uid))
+        f = r.get(fa, 0)
+        w = r.get(wa, 0)
+        fail_names = [(0x0001, "IMU"), (0x0002, "BATT"),
+                      (0x0004, "BATT_CRIT"), (0x0008, "RC"),
+                      (0x0010, "PARAM")]
+        warn_names = [(0x0100, "BATT_LOW"), (0x0200, "FLIP_OFF")]
+        print("preflight: %s" % ("PASS" if f == 0 else "FAIL"))
+        if f:
+            names = ", ".join(n for b, n in fail_names if f & b)
+            print("  FAIL: %s (0x%04X)" % (names, f))
+        if w:
+            names = ", ".join(n for b, n in warn_names if w & b)
+            print("  WARN: %s (0x%04X)" % (names, w))
+        return 0
     if c == "scales":
         a_kp = [syms["g_kp_scale"] + i * 4 for i in range(3)]
         a_ki = [syms["g_ki_scale"] + i * 4 for i in range(3)]

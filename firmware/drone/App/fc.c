@@ -1,6 +1,7 @@
 #include "fc.h"
 #include "pid_core.h"
 #include "mix_core.h"
+#include "preflight_core.h"
 #include "motor.h"
 #include "imu.h"
 #include "clock.h"
@@ -80,6 +81,8 @@ volatile int32_t  g_rate_sp[3]    = { 0, 0, 0 };
 volatile int32_t  g_pid_out[3]    = { 0, 0, 0 };
 volatile uint32_t g_motor_out[4]  = { 0, 0, 0, 0 };
 volatile int32_t  g_motor_trim[4] = { 0, 0, 0, 0 };
+volatile uint32_t g_preflight_fail_mask = 0;
+volatile uint32_t g_preflight_warn_mask = 0;
 
 /* ---- 电压补偿（2026-11-28，参考 RoboFly 的做法）----
  * 电机直接接电池，电压一降，同样占空比推力就变小 → 飞机越飞越"软"，手感漂移。
@@ -208,6 +211,12 @@ int fc_arm(int on)
         return -2;
     }
 
+    /* 飞行前自检：RC 链路、参数范围等；FAIL 返回 -4。 */
+    if (fc_preflight() != 0) {
+        g_fc_reject++;
+        return -4;
+    }
+
     /* 解锁条件检查：油门必须最低、摇杆必须接近中位 */
     if (g_fc_require) {
         if (fc_sp_thr > FC_ARM_THR_MAX ||
@@ -243,6 +252,38 @@ int fc_arm(int on)
 int fc_is_armed(void)
 {
     return s_armed;
+}
+
+uint32_t fc_preflight(void)
+{
+    preflight_in_t in;
+
+    in.imu_ok     = imu_present() ? 1 : 0;
+    in.batt_valid = (g_batt_flags & BATT_F_VALID) ? 1 : 0;
+    in.batt_crit  = (g_batt_flags & BATT_F_CRIT) ? 1 : 0;
+    in.batt_low   = (g_batt_flags & BATT_F_LOW) ? 1 : 0;
+    in.rc_seen    = (g_rc_frames > 0) ? 1 : 0;
+    in.rc_lost    = rc_rx_lost() ? 1 : 0;
+    in.kp = g_kp;
+    in.ki = g_ki;
+    in.kd = g_kd;
+    in.kpa = g_kp_angle;
+    in.maxout = g_fc_max_out;
+    in.idle = g_idle_duty;
+    for (int i = 0; i < 3; i++) {
+        in.kp_scale[i] = g_kp_scale[i];
+        in.ki_scale[i] = g_ki_scale[i];
+    }
+    for (int i = 0; i < 4; i++) {
+        in.trim[i] = g_motor_trim[i];
+    }
+    in.flip_en = g_flip_prot_en ? 1 : 0;
+
+    uint32_t warn = 0;
+    uint32_t fail = preflight_eval(&in, &warn);
+    g_preflight_fail_mask = fail;
+    g_preflight_warn_mask = warn;
+    return fail;
 }
 
 /* ---------------- 传感器读取 ---------------- */

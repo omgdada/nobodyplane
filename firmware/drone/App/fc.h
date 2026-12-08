@@ -94,6 +94,11 @@ extern volatile int32_t  g_pid_out[3];   /* PID 输出：roll/pitch/yaw */
 extern volatile uint32_t g_motor_out[4]; /* 最终四路占空比 */
 extern volatile int32_t  g_motor_trim[4];/* 每路推力偏置（‰，正=增大） */
 
+/* 飞行前自检结果（1 Hz 刷新；0 = PASS） */
+extern volatile uint32_t g_preflight_fail_mask;
+extern volatile uint32_t g_preflight_warn_mask;
+uint32_t fc_preflight(void);
+
 /* ---------------- 单电机测试（标定死区用） ---------------- */
 extern volatile uint32_t g_test_motor;   /* 0=关闭，1..4=只驱动该电机 */
 extern volatile uint32_t g_test_duty;    /* 千分比 */

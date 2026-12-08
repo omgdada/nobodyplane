@@ -298,6 +298,9 @@ static void monitor_task(void *arg)
             wdg_kick();
         }
 
+        /* 1 Hz 刷新飞行前自检（SWD / CLI 读取）。 */
+        fc_preflight();
+
         /* Flash save request: only while disarmed. The sector erase
          * stalls the MCU for ~250 ms, so never do this with motors live. */
         if (g_cfg_save_req) {

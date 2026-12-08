@@ -81,6 +81,7 @@ void handle_line(char *line)
         log_printf("save                           (write trim/PID to flash)\r\n");
         log_printf("baro                           (read BMP280: T / P / altitude)\r\n");
         log_printf("bb                             (blackbox count/capacity)\r\n");
+        log_printf("preflight                      (IMU/battery/RC/params check)\r\n");
         log_printf("mtrim <1-4> <-200..200>        (per-motor thrust trim)\r\n");
         return;
     }
@@ -101,6 +102,14 @@ void handle_line(char *line)
                    (unsigned)g_bb_hdr.capacity,
                    (unsigned)g_bb_hdr.rate_hz,
                    (unsigned)((g_bb_hdr.flags & BB_F_FULL) ? 1u : 0u));
+        return;
+    }
+    if (strcmp(line, "preflight") == 0) {
+        uint32_t f = fc_preflight();
+        log_printf("preflight: %s fail=0x%04lX warn=0x%04lX\r\n",
+                   f ? "FAIL" : "PASS",
+                   (unsigned long)f,
+                   (unsigned long)g_preflight_warn_mask);
         return;
     }
     if (strncmp(line, "mtrim ", 6) == 0) {

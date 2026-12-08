@@ -104,6 +104,7 @@ docs/
 | `software/protocol.md` | ✅ 当前 | 帧格式未变（新增 `0x03` 电池帧） |
 | `software/blackbox.md` | 🟡 待硬件验证 | G3：250 Hz × 10 s RAM 记录；SWD 导出 CSV；必须上锁 |
 | `software/motor-trim.md` | 🟡 待飞行验证 | 每路推力偏置；cfg v2 掉电保存；`mtrim` 迭代 |
+| `software/preflight.md` | 🟡 待硬件验证 | G18：IMU/电池/RC/参数自检；FAIL 禁止解锁（-4） |
 | `links/wired-link.md` | ✅ 当前 | 2026-11-30：双向链路已实测（上行 100 帧/秒 + 下行 TLM 10 Hz） |
 | `links/wireless-plan.md` | ✅ 当前 | U1 故障已定性 |
 | `tuning/*.md` | ✅ 当前 | 方法稳定 |
