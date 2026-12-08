@@ -445,6 +445,31 @@ def main(argv):
             return 1
         print("已写入 M%d trim=%d" % (idx, val))
         return 0
+    if c == "scales":
+        a_kp = [syms["g_kp_scale"] + i * 4 for i in range(3)]
+        a_ki = [syms["g_ki_scale"] + i * 4 for i in range(3)]
+        r = parse_reads(batch(["read32 0x%08X 4" % a for a in a_kp + a_ki], uid))
+        kp = [f32(r.get(a, 0)) for a in a_kp]
+        ki = [f32(r.get(a, 0)) for a in a_ki]
+        print("kp_scale roll/pitch/yaw = %.2f/%.2f/%.2f" % tuple(kp))
+        print("ki_scale roll/pitch/yaw = %.2f/%.2f/%.2f" % tuple(ki))
+        return 0
+    if c == "scale":
+        if len(args) < 4:
+            raise SystemExit("scale <kp|ki> <0|1|2> <value>")
+        which = args[1].lower()
+        idx = int(args[2])
+        val = float(args[3])
+        if which not in ("kp", "ki") or idx < 0 or idx > 2:
+            raise SystemExit("scale <kp|ki> <0|1|2> <value>")
+        base = syms["g_kp_scale"] if which == "kp" else syms["g_ki_scale"]
+        addr = base + idx * 4
+        out = batch(["write32 0x%08X 0x%08X" % (addr, f32bits(val))], uid)
+        if "Error" in out:
+            print("写入失败：\n" + out)
+            return 1
+        print("已写入 %s_scale[%d]=%.2f" % (which, idx, val))
+        return 0
     if c in ("battsim", "battprot", "battdelay", "battramp", "batthold"):
         return write_var(syms, uid, c, args[1])
     if c == "maxout":

@@ -64,6 +64,7 @@ thr_bench=1200, idle=0, maxout=0, thr_cap_en=1, thr_cap=1000
 
 - trim 是**开环补偿**：总推力会略降，强侧被削、弱侧仍可能先饱和；
 - 如果弱侧电机/桨本身有问题（打滑、老化），优先换件；
-- cfg v2 只保存 trim，不保存 `kp_scale/ki_scale`；后者仍只在 RAM。
+- cfg v2 同时保存 `kp_scale/ki_scale`，所以“仅 yaw 积分”可以掉电保留；
+  换固件/换配置时注意版本兼容（v1 自动按缩放 1.0 加载）。
 - **IWDG**：解锁过一次后看门狗已启动；`fc.py` 的 pyocd 连接若暂停 CPU 超过 2 s 会复位。
   调 trim / `save` 尽量在**上电后未解锁**时做（此时 IWDG 未启动），或改完立即 `save`。

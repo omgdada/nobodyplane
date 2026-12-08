@@ -62,6 +62,8 @@ typedef struct {
     int32_t  batt_low_mv;
     int32_t  batt_crit_mv;
     int16_t  motor_trim[4];
+    float    kp_scale[3];   /* 每轴 P 缩放（1.0 = 正常） */
+    float    ki_scale[3];   /* 每轴 I 缩放（0 = 关闭该轴积分） */
     uint32_t crc;
 } FcConfig;
 
@@ -186,6 +188,10 @@ static void cfg_apply(const FcConfig *c)
     for (int i = 0; i < 4; i++) {
         g_motor_trim[i] = c->motor_trim[i];
     }
+    for (int i = 0; i < 3; i++) {
+        g_kp_scale[i] = c->kp_scale[i];
+        g_ki_scale[i] = c->ki_scale[i];
+    }
 }
 
 int cfg_load(void)
@@ -211,6 +217,10 @@ int cfg_load(void)
         memset(&tmp, 0, sizeof(tmp));
         memcpy(&tmp, v1, sizeof(FcConfigV1));
         memset(tmp.motor_trim, 0, sizeof(tmp.motor_trim));
+        for (int i = 0; i < 3; i++) {
+            tmp.kp_scale[i] = 1.0f;
+            tmp.ki_scale[i] = 1.0f;
+        }
         cfg_apply(&tmp);
         g_cfg_loaded = 1;
         log_printf("cfg: loaded v1 trims=0 kp=%ld/%ld/%ld max=%ld\r\n",
@@ -278,6 +288,10 @@ int cfg_save(void)
         if (v > 200)  v = 200;
         if (v < -200) v = -200;
         c.motor_trim[i] = (int16_t)v;
+    }
+    for (int i = 0; i < 3; i++) {
+        c.kp_scale[i] = g_kp_scale[i];
+        c.ki_scale[i] = g_ki_scale[i];
     }
 
     c.crc = crc32((const uint8_t *)&c, (uint32_t)offsetof(FcConfig, crc));

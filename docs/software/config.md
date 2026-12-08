@@ -12,6 +12,8 @@
 | 机械零点 | `g_trim_roll` / `g_trim_pitch` | 静态安装角（电机停时调） |
 | 怠速 | `g_idle_duty` | 解锁后四路基础占空比（‰） |
 | 角速度环 | `g_kp` / `g_ki` / `g_kd` | 内环 PID |
+| 每轴缩放 | `g_kp_scale[3]` / `g_ki_scale[3]` | 0=关闭该轴，1=正常；用于台架/真机只对某轴积分 |
+| 每路推力偏置 | `g_motor_trim[4]` | ‰，±200；抵消左右推力差 |
 | 角度环 | `g_kp_angle` | 外环 P |
 | 输出限幅 | `g_fc_max_out` | PID 输出上限（‰） |
 | 翻转保护 | `g_flip_prot_en` / `g_flip_limit` / `g_flip_ms` | 开关/角度/持续时间 |
@@ -20,6 +22,9 @@
 | 低压保护 | `g_batt_prot_en` / `g_batt_low_mv` / `g_batt_crit_mv` | 电池阈值 |
 
 不保存：`g_flip_trig`、`g_reset_cause`、实时角度、PID 积分状态。
+
+> **cfg v2（2026-12-07）**：新增 `motor_trim[4]` 和每轴 `kp_scale/ki_scale`。
+> 旧 v1 配置仍可加载：trim=0、缩放=1.0；保存时写成 v2。
 
 ---
 
