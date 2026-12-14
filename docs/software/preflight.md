@@ -17,6 +17,7 @@
 | `0x0004` | BATT_CRIT | 严重低压（`BATT_F_CRIT`） |
 | `0x0008` | RC | 从未收到 RC 帧（`g_rc_frames==0`）或当前失控 |
 | `0x0010` | PARAM | PID/缩放/trim 超范围或 NaN |
+| `0x8000` | NOT_CHECKED | 上电后 mon 还没跑第一拍；显示 FAIL，不能当 PASS |
 | `0x0100` | BATT_LOW | 低压警告（WARN） |
 | `0x0200` | FLIP_OFF | 翻转保护关闭（WARN） |
 

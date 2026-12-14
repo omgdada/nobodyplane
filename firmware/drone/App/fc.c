@@ -81,7 +81,7 @@ volatile int32_t  g_rate_sp[3]    = { 0, 0, 0 };
 volatile int32_t  g_pid_out[3]    = { 0, 0, 0 };
 volatile uint32_t g_motor_out[4]  = { 0, 0, 0, 0 };
 volatile int32_t  g_motor_trim[4] = { 0, 0, 0, 0 };
-volatile uint32_t g_preflight_fail_mask = 0;
+volatile uint32_t g_preflight_fail_mask = PF_NOT_CHECKED;
 volatile uint32_t g_preflight_warn_mask = 0;
 
 /* ---- 电压补偿（2026-11-28，参考 RoboFly 的做法）----

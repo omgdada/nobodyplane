@@ -454,7 +454,7 @@ def main(argv):
         w = r.get(wa, 0)
         fail_names = [(0x0001, "IMU"), (0x0002, "BATT"),
                       (0x0004, "BATT_CRIT"), (0x0008, "RC"),
-                      (0x0010, "PARAM")]
+                      (0x0010, "PARAM"), (0x8000, "NOT_CHECKED")]
         warn_names = [(0x0100, "BATT_LOW"), (0x0200, "FLIP_OFF")]
         print("preflight: %s" % ("PASS" if f == 0 else "FAIL"))
         if f:

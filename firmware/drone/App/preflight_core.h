@@ -11,6 +11,7 @@
 #define PF_BATT_CRIT  0x0004u   /* 严重低压 */
 #define PF_RC         0x0008u   /* 没收到过 RC 帧 / 当前失控 */
 #define PF_PARAM      0x0010u   /* PID/缩放/trim 超范围或 NaN */
+#define PF_NOT_CHECKED 0x8000u   /* 上电后 mon 还没跑第一拍，禁止当成 PASS */
 #define PF_BATT_LOW   0x0100u   /* 低压警告，不阻止解锁 */
 #define PF_FLIP_OFF   0x0200u   /* 翻转保护关闭，仅警告 */
 
